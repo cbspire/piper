@@ -46,6 +46,7 @@ type Browser struct {
 	version string
 	agent   string // default user agent, without the headless marker
 	watch   time.Duration
+	shot    time.Duration // for one picture, see shotTime
 
 	ctx       context.Context // of the process
 	cancel    context.CancelFunc
@@ -78,7 +79,7 @@ func Launch(ctx context.Context, c Config) (*Browser, error) {
 	silent := func(string, ...any) {}
 	bctx, cancelBrowser := chromedp.NewContext(allocCtx, chromedp.WithLogf(silent), chromedp.WithErrorf(silent))
 	b := &Browser{
-		config: c, policy: policy, proxy: proxy, ctx: bctx, watch: watchTime,
+		config: c, policy: policy, proxy: proxy, ctx: bctx, watch: watchTime, shot: shotTime,
 		cancel: func() { cancelBrowser(); cancelAlloc() },
 	}
 	b.stopProxy = context.AfterFunc(ctx, func() { proxy.Close() })

@@ -102,7 +102,9 @@ jobs:
           fi
           "$chrome" --version
           echo "PIPER_CHROME=$chrome" >> "$GITHUB_ENV"
-      - run: go test -count=1 -timeout 20m ./...
+      # One package at a time: several with a browser each are more than these
+      # machines can run without missing deadlines.
+      - run: go test -count=1 -p 1 -timeout 20m ./...
 
   race:
     runs-on: ubuntu-24.04

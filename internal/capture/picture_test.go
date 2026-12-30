@@ -1,12 +1,18 @@
 package capture
 
 import (
+	"bytes"
 	"fmt"
 	"image"
 	"image/color"
+	"image/png"
 	"math"
+	"net/http"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/chromedp/cdproto/page"
 
 	"github.com/cbspire/piper/internal/model"
 )
@@ -213,6 +219,42 @@ func TestFingerprint(t *testing.T) {
 	}
 	if f.mark(newFingerprint(b), changed) {
 		t.Error("a change of everything counts as a moving part")
+	}
+}
+
+// A picture that the browser does not deliver in time is asked for again.
+func TestLatePicture(t *testing.T) {
+	t.Parallel()
+	b := variant(t, defaultMaxPixels, 0)
+	b.shot = 700 * time.Millisecond
+	web := serve(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/wait" {
+			time.Sleep(2500 * time.Millisecond)
+			return
+		}
+		w.Header().Set("Content-Type", "text/html")
+		fmt.Fprint(w, `<style>body{margin:0;background:#00f}</style>`)
+	})
+	s := open(t, b, web.URL+"/", quick(), model.Credentials{})
+	busy := make(chan struct{})
+	go func() {
+		defer close(busy)
+		// Nothing else runs in the page until the answer is there.
+		evaluate(t.Context(), s.target, `{ const x = new XMLHttpRequest(); x.open('GET', '/wait', false); x.send(); }`)
+	}()
+	defer func() { <-busy }()
+	time.Sleep(200 * time.Millisecond)
+	// Not Screenshot, which waits for the page before it asks.
+	data, err := s.settled(t.Context(), page.CaptureScreenshotParams{Format: page.CaptureScreenshotFormatPng})
+	if err != nil {
+		t.Fatal(err)
+	}
+	img, err := png.Decode(bytes.NewReader(data))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r, _, b, _ := img.At(400, 300).RGBA(); r != 0 || b != 0xffff {
+		t.Errorf("got %v", img.At(400, 300))
 	}
 }
 

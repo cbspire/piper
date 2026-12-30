@@ -10,6 +10,7 @@ import (
 	"math"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"github.com/chromedp/cdproto/page"
 
@@ -22,6 +23,10 @@ const maxTile = 4096
 
 // maxShots limits how often the same part is taken while it keeps changing.
 const maxShots = 6
+
+// shotTime is how long the browser may take for one picture, which normally is
+// a fraction of a second. Now and then it does not answer at all.
+const shotTime = 20 * time.Second
 
 // Screenshot takes the full page again, without a DOM snapshot.
 func (s *Session) Screenshot(ctx context.Context) (*image.NRGBA, error) {
@@ -174,7 +179,13 @@ func (s *Session) settled(ctx context.Context, p page.CaptureScreenshotParams) (
 				return nil, err
 			}
 		}
-		r, err := call(ctx, s, page.CaptureScreenshot, p)
+		one, cancel := context.WithTimeout(ctx, s.browser.shot)
+		r, err := call(one, s, page.CaptureScreenshot, p)
+		late := one.Err() != nil && ctx.Err() == nil
+		cancel()
+		if err != nil && late && n < maxShots-1 {
+			continue // ask again, after a frame
+		}
 		if err != nil {
 			return nil, err
 		}

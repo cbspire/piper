@@ -61,7 +61,7 @@ func testBrowser(t *testing.T) *Browser {
 // variant returns the shared process with other settings. It is not closed.
 func variant(t *testing.T, maxPixels int, watch time.Duration) *Browser {
 	b := testBrowser(t)
-	v := &Browser{config: b.config, policy: b.policy, proxy: b.proxy, version: b.version, agent: b.agent, ctx: b.ctx, watch: watch}
+	v := &Browser{config: b.config, policy: b.policy, proxy: b.proxy, version: b.version, agent: b.agent, ctx: b.ctx, watch: watch, shot: b.shot}
 	v.config.MaxPixels = maxPixels
 	return v
 }

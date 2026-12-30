@@ -294,14 +294,19 @@ func (l *loop) effect(view int, before, after *engine.LabState) effect {
 
 // introduced finds the differences where there was none.
 func introduced(before, after *engine.LabState, dpr float64) (out []Regression, pixels int) {
-	strips := 0 // content that exists only in the target has no place in the mask
+	// Rows that exist only in the target have no place in the mask. Blank rows
+	// of the reference count one pixel each that is not in it either.
+	unmasked := func(r model.Region) bool {
+		return r.Reference == nil || r.Target == nil && r.MeanDelta == 0
+	}
+	strips := 0
 	for _, r := range before.Regions {
-		if r.Reference == nil {
+		if unmasked(r) {
 			strips -= r.ChangedPixels
 		}
 	}
 	for _, r := range after.Regions {
-		if r.Reference == nil {
+		if unmasked(r) {
 			strips += r.ChangedPixels
 			continue
 		}
@@ -358,6 +363,21 @@ func (l *loop) try(ctx context.Context, c *candidate, f *model.Fix) (ok bool, me
 		}
 		next[i] = s
 		e := l.effect(i, l.now[i], s)
+		if e.worse != "" || e.helps {
+			// A page can keep a trace of what was tried before, such as a map
+			// that was resized. Then the change is not the effect of this patch.
+			l.log.Measurements++
+			still, err := l.lab.Measure(ctx, i, css(l.patches))
+			if err != nil {
+				return err
+			}
+			if still.Changed != l.now[i].Changed {
+				still.Findings = l.now[i].Findings
+				l.now[i] = still
+				it.Before = l.mean(l.now)
+				e = l.effect(i, still, s)
+			}
+		}
 		p := l.log.Pages[i]
 		it.Pages = append(it.Pages, PageEffect{Page: p.Path, Viewport: p.Viewport.Name, Validate: p.Validate, Before: score(l.now[i]), After: score(s), Regressions: e.fresh, Worse: e.worse})
 		if e.worse != "" {

@@ -40,6 +40,8 @@ type fakeLab struct {
 	fresh func(view int, s *engine.LabState)
 	bad   string
 	calls int
+	drift string // CSS after which a page stays different, whatever is applied
+	stuck bool
 }
 
 func (l *fakeLab) Noise(int) int { return 0 }
@@ -58,7 +60,8 @@ func (l *fakeLab) state(view int, css string, analyze bool) *engine.LabState {
 				n++
 			}
 		}
-		s.Regions = append(s.Regions, model.Region{Reference: &model.Rect{Y: float64(rows[0]), W: 100, H: float64(rows[1] - rows[0])}, ChangedPixels: n})
+		at := &model.Rect{Y: float64(rows[0]), W: 100, H: float64(rows[1] - rows[0])}
+		s.Regions = append(s.Regions, model.Region{Reference: at, Target: at, ChangedPixels: n, MeanDelta: 1})
 	}
 	for _, d := range l.pages[view].defects {
 		if strings.Contains(css, d.by) && strings.Contains(css, d.after) {
@@ -75,6 +78,12 @@ func (l *fakeLab) state(view int, css string, analyze bool) *engine.LabState {
 		if strings.Contains(css, h.css) && (h.not == "" || !strings.Contains(css, h.not)) {
 			paint(h.rows)
 		}
+	}
+	if l.drift != "" && strings.Contains(css, l.drift) {
+		l.stuck = true
+	}
+	if l.stuck {
+		paint([2]int{95, 100})
 	}
 	s.Similarity = 1 - float64(s.Changed)/10000
 	s.RawSimilarity = s.Similarity
@@ -330,5 +339,38 @@ func TestViews(t *testing.T) {
 	q.Pages = []string{"/1", "/2", "/3", "/4", "/5", "/6", "/7", "/8"}
 	if q.Validate() == nil {
 		t.Error("too many pages")
+	}
+}
+
+// Blank rows that the target lacks count one pixel each, which no mask has: they
+// are not new when they were there before.
+func TestBlankRowsAreNotIntroduced(t *testing.T) {
+	blank := func(rows int) *engine.LabState {
+		return &engine.LabState{Changed: rows, Mask: image.NewGray(image.Rect(0, 0, 100, 400)),
+			Regions: []model.Region{{Reference: &model.Rect{Y: 20, W: 100, H: float64(rows)}, ChangedPixels: rows}}}
+	}
+	if fresh, n := introduced(blank(140), blank(140), 1); n != 0 || len(fresh) != 0 {
+		t.Errorf("the same page has %d new pixels, %v", n, fresh)
+	}
+	if _, n := introduced(blank(140), blank(200), 1); n != 60 {
+		t.Errorf("%d new pixels for 60 more blank rows", n)
+	}
+}
+
+// The first patch leaves the page in another state, which must not be blamed on
+// the next one.
+func TestPageThatKeepsATrace(t *testing.T) {
+	lab := &fakeLab{drift: "bad{}", pages: []fakePage{{
+		defects: []defect{
+			{rows: [2]int{0, 30}, by: "never{}", find: finding("first", 1, safe("a", "bad{}"))},
+			{rows: [2]int{40, 42}, by: "good{}", find: finding("second", 2, safe("b", "good{}"))},
+		},
+	}}}
+	log, err := Loop(context.Background(), lab, []*Page{{Path: "/", Viewport: model.Desktop}}, 0, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := slices.IndexFunc(log.Iterations, func(i *Iteration) bool { return i.CSS == "good{}" && i.Accepted }); n < 0 {
+		t.Errorf("the good patch was refused: %+v", log.Iterations[len(log.Iterations)-1])
 	}
 }

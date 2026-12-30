@@ -51,7 +51,7 @@ Counts of matched, unmatched and implementation-only elements in a report cover 
 2. Merge the root causes of all pages by CSS and order them: layout before paint, the outermost element first, then the share of changed pixels, then the CSS.
 3. Take the next cause and its fix, then its alternatives. A fix is never tried when its scope is missing or unsafe, or when its selector is unsafe on another page. It is listed under `skipped`.
 4. Apply it after the patch accumulated so far, in the open sessions, and measure the pages it comes from. Without an improvement there, stop here.
-5. Measure all the other pages and viewports.
+5. Measure all the other pages and viewports. Where the result changed, measure once more without the fix: a page can keep a trace of an earlier trial, such as a map that was resized, and that is not the effect of this one.
 6. Keep it only if no page has more changed pixels, or new differences where there were none, beyond the noise. Otherwise record why. A fix that helps at some widths and hurts at others is tried again in a media query between them, with a breakpoint of the site when there is one.
 7. After an accepted patch, analyse again the pages it changed: an outer cause resolves or reveals others. What was refused before gets another chance, since two differences in one place can hide each other.
 8. Stop when nothing is left to try or at `maxIterations` (default 40, at most 500). Limits are counts, not time. `stopReason` says which.

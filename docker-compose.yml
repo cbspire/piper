@@ -1,0 +1,28 @@
+services:
+  piper:
+    build: .
+    image: piper
+    command: ["serve", "--addr", "0.0.0.0:7373"]
+    ports: # only for this machine
+      - "127.0.0.1:${PIPER_PORT:-7373}:7373"
+    environment:
+      # At least 16 characters, for example from: openssl rand -hex 24
+      PIPER_TOKEN: ${PIPER_TOKEN:?set PIPER_TOKEN in the environment or in .env}
+    volumes:
+      - piper_data:/data
+    read_only: true
+    tmpfs: # the browser profile and its shared memory
+      - /tmp:size=1g,mode=1777
+    shm_size: 256m
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+      # Lets Chromium create the user namespace of its sandbox. See docs/security.md.
+      - seccomp:./docker/seccomp.json
+    mem_limit: 4g
+    pids_limit: 1024
+    stop_grace_period: 20s
+    restart: unless-stopped
+
+volumes:
+  piper_data:

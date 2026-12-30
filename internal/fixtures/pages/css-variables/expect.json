@@ -1,0 +1,10 @@
+{
+  "description": "A custom property on the root changes the colour of the button.",
+  "selector": ".button",
+  "property": "background-color",
+  "reference": "#0b69a3",
+  "target": "#7b2cbf",
+  "category": "color",
+  "variable": "--brand",
+  "fix": ":root { --brand: #0b69a3; }"
+}

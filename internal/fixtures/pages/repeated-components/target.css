@@ -1,0 +1,48 @@
+body {
+  margin: 0;
+  color: #1f2933;
+  font: 16px/24px sans-serif;
+}
+
+.title {
+  margin: 0;
+  padding: 32px 40px 0;
+  font-size: 32px;
+  line-height: 40px;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 24px;
+  padding: 32px 40px;
+}
+
+.card {
+  padding: 16px;
+  border: 1px solid #d9e2ec;
+}
+
+.swatch {
+  height: 96px;
+  background: #bcccdc;
+}
+
+.card h2 {
+  margin: 16px 0 4px;
+  font-size: 20px;
+  line-height: 28px;
+}
+
+.card p {
+  margin: 0 0 16px;
+}
+
+.buy {
+  display: inline-block;
+  padding: 8px 16px;
+  border-radius: 4px;
+  color: #ffffff;
+  background: #b44d12;
+  text-decoration: none;
+}

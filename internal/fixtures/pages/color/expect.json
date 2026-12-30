@@ -1,0 +1,9 @@
+{
+  "description": "The button is green instead of blue.",
+  "selector": ".button",
+  "property": "background-color",
+  "reference": "#0b69a3",
+  "target": "#0b8a5b",
+  "category": "color",
+  "fix": ".button { background: #0b69a3; }"
+}

@@ -1,0 +1,10 @@
+{
+  "description": "One padding is wrong; correcting it makes the pages identical.",
+  "selector": ".feature",
+  "property": "padding-top",
+  "reference": "24px",
+  "target": "32px",
+  "category": "spacing",
+  "repeated": 3,
+  "fix": ".feature { padding-top: 24px; }"
+}

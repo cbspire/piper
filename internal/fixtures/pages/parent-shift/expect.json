@@ -1,0 +1,10 @@
+{
+  "description": "The left padding of the list displaces its twenty items.",
+  "selector": ".list",
+  "property": "padding-left",
+  "reference": "40px",
+  "target": "56px",
+  "category": "spacing",
+  "moved": 20,
+  "fix": ".list { padding-left: 40px; }"
+}

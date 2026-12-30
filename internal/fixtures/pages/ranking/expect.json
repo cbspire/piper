@@ -1,0 +1,7 @@
+{
+  "description": "A map is missing, which CSS cannot fix, and a small link has another colour, which it can.",
+  "selector": ".map",
+  "category": "missing",
+  "first": true,
+  "findings": 2
+}

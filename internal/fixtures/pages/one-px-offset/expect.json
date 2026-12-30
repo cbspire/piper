@@ -1,0 +1,9 @@
+{
+  "description": "The button sits one pixel lower.",
+  "selector": ".button",
+  "property": "top",
+  "reference": "auto",
+  "target": "1px",
+  "category": "layout",
+  "fix": ".button { top: 0; }"
+}

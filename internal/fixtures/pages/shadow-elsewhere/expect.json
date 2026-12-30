@@ -1,0 +1,7 @@
+{
+  "description": "The shadow of the header is on the bar around it in the target, and has another value.",
+  "selector": ".bar",
+  "category": "color",
+  "property": "box-shadow",
+  "findings": 1
+}

@@ -1,0 +1,10 @@
+{
+  "description": "Twelve cards share one wrong button colour.",
+  "selector": ".buy",
+  "property": "background-color",
+  "reference": "#0b69a3",
+  "target": "#b44d12",
+  "category": "color",
+  "repeated": 12,
+  "fix": ".buy { background: #0b69a3; }"
+}

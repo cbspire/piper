@@ -1,0 +1,9 @@
+{
+  "description": "The main heading is smaller and lighter.",
+  "selector": ".hero h1",
+  "property": "font-size",
+  "reference": "40px",
+  "target": "36px",
+  "category": "typography",
+  "fix": ".hero h1 { font-size: 40px; font-weight: 700; }"
+}

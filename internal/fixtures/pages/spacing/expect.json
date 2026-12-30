@@ -1,0 +1,9 @@
+{
+  "description": "The gap between the three features is wider.",
+  "selector": ".features",
+  "property": "column-gap",
+  "reference": "24px",
+  "target": "40px",
+  "category": "spacing",
+  "fix": ".features { gap: 24px; }"
+}

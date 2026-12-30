@@ -1,0 +1,12 @@
+/bin/
+/web/dist/*
+!/web/dist/.gitkeep
+node_modules/
+*.tsbuildinfo
+.DS_Store
+coverage/
+# Comparison data and customer artifacts never belong in the repository.
+/.piper/
+/reports/
+/artifacts/
+.env

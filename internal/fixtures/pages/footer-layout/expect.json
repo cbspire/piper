@@ -1,0 +1,8 @@
+{
+  "description": "The columns of the footer are one under the other, which makes the page much longer; the line above it is also thicker.",
+  "selector": ".site-footer",
+  "property": "display",
+  "category": "layout",
+  "first": true,
+  "minImpact": 200000
+}

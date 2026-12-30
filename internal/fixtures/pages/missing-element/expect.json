@@ -1,0 +1,5 @@
+{
+  "description": "The delivery notice is missing; nothing else moves.",
+  "selector": ".notice",
+  "category": "missing"
+}

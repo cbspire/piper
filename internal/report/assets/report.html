@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="{{.CSP}}">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="referrer" content="no-referrer">
+<title>Piper{{if .Title}}: {{.Title}}{{end}}</title>
+<style>{{.CSS}}</style>
+</head>
+<body>
+<header>
+  <h1 id="headline"></h1>
+  <dl id="sides"></dl>
+  <button type="button" id="scheme">Dark</button>
+</header>
+<noscript>This report needs JavaScript. It runs offline and loads nothing.</noscript>
+<main>
+  <section id="list" aria-label="Findings">
+    <div class="filters">
+      <input type="search" id="search" placeholder="Search" aria-label="Search the findings">
+      <select id="severity" aria-label="Severity"><option value="">All severities</option></select>
+      <select id="category" aria-label="Category"><option value="">All categories</option></select>
+    </div>
+    <p id="count" role="status"></p>
+    <ul id="findings"></ul>
+    <div id="notes"></div>
+  </section>
+  <section id="viewer" aria-label="Screenshots">
+    <div class="bar">
+      <div id="modes" role="group" aria-label="View"></div>
+      <label id="mixlabel" hidden><span id="mixname"></span> <input type="range" id="mix" min="0" max="100" value="50"></label>
+      <label><input type="checkbox" id="actual"> Actual size</label>
+      <label><input type="checkbox" id="boxes" checked> Selected finding</label>
+      <label><input type="checkbox" id="raw"> All regions</label>
+    </div>
+    <div id="stage"></div>
+  </section>
+  <section id="inspector" aria-label="Finding" tabindex="-1"></section>
+</main>
+<div id="images" hidden>{{range .Images}}<img alt="" data-name="{{.Name}}" src="{{.Src}}">{{end}}</div>
+<script type="application/json" id="data">{{.Report}}</script>
+<script>{{.JS}}</script>
+</body>
+</html>

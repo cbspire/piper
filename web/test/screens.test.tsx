@@ -36,7 +36,9 @@ async function more(user: ReturnType<typeof userEvent.setup>, ...path: (string |
   await user.click(await screen.findByRole('button', { name: 'More' }))
   for (const name of path) {
     const item = await screen.findByText(name, { selector: '[role^="menuitem"], [role^="menuitem"] *' })
-    await user.click(item)
+    // By keyboard: without layout, moving the pointer into a submenu closes it.
+    act(() => item.closest<HTMLElement>('[role^="menuitem"]')!.focus())
+    await user.keyboard('{Enter}')
   }
 }
 
@@ -492,6 +494,10 @@ describe('workspace', () => {
     await list()
     await user.keyboard('{Control>}k{/Control}')
     await user.type(await screen.findByPlaceholderText('Search commands'), 'heatmap')
+    expect(screen.getByRole('combobox')).toHaveAttribute(
+      'aria-activedescendant',
+      screen.getByRole('option', { selected: true }).id,
+    )
     expect(await violations()).toEqual([])
     await user.keyboard('{Enter}')
     expect(location.search).toBe('?view=heatmap')
@@ -603,9 +609,11 @@ describe('shell', () => {
     open('/')
     await screen.findByText('None yet.')
     await user.keyboard('?')
-    expect(screen.getByRole('dialog', { name: 'Keyboard shortcuts' })).toBeInTheDocument()
+    // The dialog is loaded on first use.
+    expect(await screen.findByRole('dialog', { name: 'Keyboard shortcuts' })).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Close' }))
-    await user.click(screen.getByRole('radio', { name: 'Dark theme' }))
+    await user.click(screen.getByRole('button', { name: 'Theme' }))
+    await user.click(await screen.findByRole('menuitemradio', { name: 'Dark' }))
     expect(localStorage.getItem('piper-theme')).toBe('dark')
     expect(document.querySelector<HTMLMetaElement>('meta[name="color-scheme"]')?.content).toBe('dark')
   })

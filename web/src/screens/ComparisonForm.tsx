@@ -1,5 +1,6 @@
 import { ArrowLeftRight, ChevronRight, X } from 'lucide-react'
 import { lazy, Suspense, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { flushSync } from 'react-dom'
 import { api } from '../api/client'
 import type { Project } from '../api/types'
 import { DeleteButton, IconButton } from '../components/marks'
@@ -53,9 +54,12 @@ export function ComparisonForm({ initial, projects, onProjects }: Props) {
   })
 
   const reveal = (found: FormErrors) => {
-    setErrors(found)
-    if (hasAdvancedError(found)) setAdvanced(true)
-    requestAnimationFrame(() => element.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus())
+    // Rendered at once: a later focus would pull the typing away from the field the user went to.
+    flushSync(() => {
+      setErrors(found)
+      if (hasAdvancedError(found)) setAdvanced(true)
+    })
+    element.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus()
   }
 
   const submit = async (event: FormEvent) => {

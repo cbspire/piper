@@ -68,7 +68,7 @@ export function Sidebar(props: Props) {
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button variant="ghost" className="min-w-0 shrink px-2 text-lg font-semibold">
-                <span className="truncate">{current?.label}</span>
+                <span className="truncate">{current?.label}</span>{' '}
                 {current?.count !== undefined && (
                   <span className="text-base font-normal text-muted">{formatInt(current.count)}</span>
                 )}
@@ -79,7 +79,7 @@ export function Sidebar(props: Props) {
               <DropdownMenuRadioGroup value={list} onValueChange={(v) => onList(v as ListName)}>
                 {lists.map((l) => (
                   <DropdownMenuRadioItem key={l.value} value={l.value}>
-                    {l.label}
+                    {l.label}{' '}
                     {l.count !== undefined && <span className="text-muted">{formatInt(l.count)}</span>}
                   </DropdownMenuRadioItem>
                 ))}

@@ -35,23 +35,15 @@ State on 30 December 2026. Work was stopped on request, not because it was finis
 
 Points 1 to 7 are in `internal/analyze`. None of them was started.
 
-## Web interface redesign
+## Web interface
 
-This branch has the earlier interface, which works. A redesign with Radix and shadcn-style components (new workspace, command palette, light and dark themes) is on the branch `web-redesign-wip`. Typecheck, lint and build pass there, and 53 of 57 tests. The four failures are in `web/test/screens.test.tsx`:
-
-- finds every action in the command palette
-- opens the keyboard help and remembers the theme
-- opens unmatched elements in the inspector
-- shows only the selected box at first, previews from the list, and has three states
-
-It was not checked whether the tests or the interface are wrong. Narrow screens and accessibility were not reviewed.
+The redesign with Radix and shadcn-style components is merged. All 57 tests pass, with axe checks. It was looked at from 390 to 1600 pixels wide, in light and dark, with the invented data of `web/scripts/mock-api.mjs`, and used with the real server and its content security policy. A comparison in progress was not looked at, and nobody tried it with a screen reader.
 
 ## Next steps
 
 1. Do points 1 to 7, each with a fixture.
 2. Run `piper remediate` on an authorised pair: build the patch on some pages, pass others with `--validate-page`, on desktop and mobile. Run it twice and compare the patches.
-3. Finish and merge the redesign.
-4. Have the code and its security reviewed by someone who did not write it. That has not happened.
+3. Have the code and its security reviewed by someone who did not write it. That has not happened.
 
 ## Decisions to respect
 

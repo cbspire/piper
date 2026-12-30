@@ -54,7 +54,7 @@ curl -fsS "$url/" | grep -q '<div id="root"' || fail "no web interface"
 curl -fsS -H "Authorization: Bearer $token" "$url/api/comparisons" >/dev/null || fail "the API refuses the token"
 
 compare() {
-  docker run --rm "${restricted[@]}" "$image" compare --allow-internal pages:8080 --quiet --format json \
+  docker run --rm "${restricted[@]}" "$image" compare --verify --allow-internal pages:8080 --quiet --format json \
     "http://pages:8080/$1/reference.html" "http://pages:8080/$1/target.html"
 }
 

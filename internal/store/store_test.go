@@ -19,7 +19,11 @@ var ctx = context.Background()
 func open(t *testing.T, o Options) *Store {
 	t.Helper()
 	if o.Dir == "" {
-		o.Dir = filepath.Join(t.TempDir(), "data dir?#")
+		name := "data dir?#" // what a database URL would misread
+		if runtime.GOOS == "windows" {
+			name = "data dir#" // no question marks in file names
+		}
+		o.Dir = filepath.Join(t.TempDir(), name)
 	}
 	s, err := Open(ctx, o)
 	if err != nil {

@@ -15,10 +15,10 @@ State on 30 December 2026. Work was stopped on request, not because it was finis
 | `go test -short ./...`, `golangci-lint`, `gofmt`, `go mod tidy -diff` | Pass |
 | Web: typecheck, lint, format, tests, build, audit | Pass |
 | Browser tests of `engine` and `remediate` | Pass |
-| Browser tests of `capture` | **`TestManyLayers` fails**, also when run alone |
+| Browser tests of `capture` | **`TestManyLayers` fails** on the Mac used for development, also when run alone; it passed on Ubuntu in CI |
 | Race detector, tests without a browser | Pass. The browser tests were not run with it |
-| Docker | Image and smoke test passed on an earlier build, not on this one |
-| GitHub Actions | Never run before this pull request |
+| Docker | Image and smoke test pass, with the Chromium sandbox on |
+| GitHub Actions | See the checks of the pull request |
 
 ## Known problems, most important first
 
@@ -52,8 +52,7 @@ It was not checked whether the tests or the interface are wrong. Narrow screens 
 2. Do points 2 to 8, each with a fixture.
 3. Run `piper remediate` on an authorised pair: build the patch on some pages, pass others with `--validate-page`, on desktop and mobile. Run it twice and compare the patches.
 4. Finish and merge the redesign.
-5. Rebuild the image and run `docker/smoke.sh`.
-6. Have the code and its security reviewed by someone who did not write it. That has not happened.
+5. Have the code and its security reviewed by someone who did not write it. That has not happened.
 
 ## Decisions to respect
 

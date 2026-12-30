@@ -504,6 +504,14 @@ const notBuilt = `<!DOCTYPE html>
 </html>
 `
 
+// assetTypes are fixed here because Go asks the system, and the Windows registry
+// can call JavaScript text/plain. With nosniff the browser then refuses it.
+var assetTypes = map[string]string{
+	".css": "text/css; charset=utf-8",
+	".js":  "text/javascript; charset=utf-8",
+	".svg": "image/svg+xml",
+}
+
 // frontend serves the built files, and index.html for the routes of the
 // application. fs.FS refuses paths that leave its root.
 func (s *Server) frontend(w http.ResponseWriter, r *http.Request) {
@@ -525,6 +533,9 @@ func (s *Server) frontend(w http.ResponseWriter, r *http.Request) {
 			cache = "public, max-age=31536000, immutable"
 		}
 		w.Header().Set("Cache-Control", cache)
+		if t := assetTypes[path.Ext(name)]; t != "" {
+			w.Header().Set("Content-Type", t)
+		}
 		http.ServeFileFS(w, r, s.cfg.Assets, name)
 		return
 	case path.Ext(name) != "" && name != "index.html" && !strings.HasPrefix(name, "c/"):

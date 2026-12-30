@@ -37,7 +37,7 @@ Points 2 to 8 are in `internal/analyze`. None of them was started.
 
 ## Web interface redesign
 
-This branch has the earlier interface, which works. A redesign with Radix and shadcn-style components (new workspace, command palette, light and dark themes) is on the branch `web-redesign-wip`, which was kept local and not pushed. Typecheck, lint and build pass there, and 53 of 57 tests. The four failures are in `web/test/screens.test.tsx`:
+This branch has the earlier interface, which works. A redesign with Radix and shadcn-style components (new workspace, command palette, light and dark themes) is on the branch `web-redesign-wip`. Typecheck, lint and build pass there, and 53 of 57 tests. The four failures are in `web/test/screens.test.tsx`:
 
 - finds every action in the command palette
 - opens the keyboard help and remembers the theme

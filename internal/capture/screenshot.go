@@ -163,10 +163,17 @@ func (s *Session) picture(ctx context.Context, m metrics, dst *image.NRGBA) (err
 
 // settled takes a picture until two in a row are the same. On a busy machine
 // the browser answers before it painted every layer, and what is missing shows
-// the layers below. Something that never stops gives the last picture.
+// what is below. A picture asked right after another one can lose layers too,
+// so the page paints a frame in between. Something that never stops gives the
+// last picture.
 func (s *Session) settled(ctx context.Context, p page.CaptureScreenshotParams) ([]byte, error) {
 	var last []byte
-	for range maxShots {
+	for n := range maxShots {
+		if n > 0 {
+			if err := s.everywhere(ctx, "wind()"); err != nil {
+				return nil, err
+			}
+		}
 		r, err := call(ctx, s, page.CaptureScreenshot, p)
 		if err != nil {
 			return nil, err

@@ -35,7 +35,7 @@ Pixels decide what is different. The DOM is read only to explain a difference th
 6. Compare geometry and computed styles of those pairs only. Attribute displacement to the ancestor or sibling that causes it; fold cascades and repetitions.
 7. Read matched rules for the responsible elements from the sessions that are still open.
 
-A finding is a root cause. What it explains elsewhere is `suppressed`, and the raw clusters of pixels stay in `regions`: the interfaces only count both, and list them on request. A fix whose selector would change elements that are right (`scope.safe` is false) is never tried and never proposed.
+A finding is a root cause, and findings are ordered by impact: the changed pixels that each accounts for. The parts of one missing block are one finding. What a finding explains elsewhere is `suppressed`, as are differences of fewer than ten pixels that move nothing and the state of moving things such as sliders and maps, and the raw clusters of pixels stay in `regions`: the interfaces only count both, and list them on request. A fix whose selector would change elements that are right (`scope.safe` is false) is never tried and never proposed.
 
 The comparison ends here. Verification is a separate step, because it takes longer: it runs on request (`piper verify`, `POST …/verify`, `verify_remediation`), or right after the comparison with the `verify` option.
 

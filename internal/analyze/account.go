@@ -262,6 +262,8 @@ func (a *analysis) gain(i *issue, strips map[int]bool) float64 {
 		for x := range 2 {
 			before := math.Abs(l.v[x])
 			switch less := before - math.Abs(l.v[x]-e[x]); {
+			case x == 1 && before < still && math.Abs(l.dom-e[1]) < eps:
+				// It did move in the page, by as much; the screenshots are aligned.
 			case before < still && math.Abs(e[x]) >= eps && math.Abs(l.seen[x]) < still && !l.banded:
 				total -= l.pixels / 4 // it would move something that did not
 			case less >= max(0.5, before/2-0.01):

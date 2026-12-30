@@ -1,0 +1,8 @@
+{
+  "description": "A label and five logos are missing, and so is a small note above them in the same section; the block that held them is empty.",
+  "selector": ".partners",
+  "category": "missing",
+  "first": true,
+  "findings": 2,
+  "title": "the block of 'We work with'"
+}

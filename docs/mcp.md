@@ -37,10 +37,10 @@ The transport is streamable HTTP. A token is always required, also on loopback, 
 
 | Tool | What it does |
 | --- | --- |
-| `compare_pages` | Compares two URLs at one viewport. Returns an id, the similarity and the most severe findings |
+| `compare_pages` | Compares two URLs at one viewport. Returns an id, the similarity and the findings with the largest impact |
 | `compare_viewports` | The same at up to 8 viewports |
 | `get_comparison` | Status and summary of a comparison, or the most recent ones without an id |
-| `list_differences` | Findings, most severe first. Filters: `severity`, `category`, `search` |
+| `list_differences` | Findings, those with the largest impact first. Filters: `severity`, `category`, `search`, `fixable` |
 | `inspect_difference` | Elements, styles, matched CSS rules, evidence and fix of one finding |
 | `get_screenshot` | Part of a stored screenshot as PNG, cropped to a finding, a region or a rectangle |
 | `get_remediation` | The CSS proposed for the target with its measured effect |

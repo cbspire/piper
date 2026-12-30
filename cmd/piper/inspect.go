@@ -110,6 +110,7 @@ func (a *app) show(ctx context.Context, fs *flag.FlagSet, args []string) error {
 	fs.Var(list{&q.Severities, true}, "severity", "only this `level`: high, medium, low or info; several with commas")
 	fs.Var(list{&q.Categories, true}, "category", "only this `kind`: color, typography, spacing, layout, content, missing, extra or unknown; several with commas")
 	fs.StringVar(&q.Search, "search", "", "only findings with this `text` in the title, the cause or a selector")
+	fs.BoolVar(&q.Fixable, "fixable", false, "only findings with a CSS fix")
 	fs.IntVar(&q.Limit, "limit", 20, "`number` of findings")
 	fs.IntVar(&q.Offset, "offset", 0, "`number` of findings to skip")
 	hidden := fs.Bool("suppressed", false, "list the differences that are not findings, and why")
@@ -126,7 +127,7 @@ func (a *app) show(ctx context.Context, fs *flag.FlagSet, args []string) error {
 	if q.Limit < 1 || q.Offset < 0 {
 		return usagef("--limit must be at least 1 and --offset at least 0")
 	}
-	if *hidden && *regions || (*hidden || *regions) && (len(q.Severities)+len(q.Categories) > 0 || q.Search != "") {
+	if *hidden && *regions || (*hidden || *regions) && (len(q.Severities)+len(q.Categories) > 0 || q.Search != "" || q.Fixable) {
 		return usagef("--suppressed and --regions go alone, or with --limit and --offset")
 	}
 	filters := false

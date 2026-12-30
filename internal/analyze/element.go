@@ -219,7 +219,7 @@ func boxLabel(p *model.Page, i int) string {
 	if n.Tag == "body" || n.Tag == "html" {
 		return "the page"
 	}
-	texts, first, heading := 0, "", ""
+	texts, images, first, heading := 0, 0, "", ""
 	for j := i + 1; j < len(p.Nodes) && inside(p, i, j); j++ {
 		if m := &p.Nodes[j]; m.Kind == model.KindText && m.Visible && clean(m.Text) != "" {
 			t := clean(m.Text)
@@ -230,6 +230,8 @@ func boxLabel(p *model.Page, i int) string {
 			if first == "" && len([]rune(t)) >= 3 {
 				first = t
 			}
+		} else if m.Kind != model.KindText && m.Visible && m.Image != "" {
+			images++
 		}
 	}
 	switch {
@@ -237,11 +239,11 @@ func boxLabel(p *model.Page, i int) string {
 		return landmarks[n.Tag]
 	case texts > 1 && first == "":
 		return "the block " + shortName(n)
-	case texts == 1 || texts > 1 && len([]rune(textOf(p, i))) <= labelMax:
+	case texts == 1 && images < 2 || texts > 1 && len([]rune(textOf(p, i))) <= labelMax:
 		return "'" + truncate(textOf(p, i), labelMax) + "'"
 	case heading != "":
 		return "the block of '" + truncate(heading, labelMax) + "'"
-	case texts > 1:
+	case first != "":
 		return "the block of '" + truncate(first, labelMax) + "'"
 	}
 	for _, s := range [...]string{n.Name, n.Attrs["alt"], n.Attrs["aria-label"], n.Attrs["placeholder"]} {

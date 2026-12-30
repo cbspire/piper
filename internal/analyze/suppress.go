@@ -242,7 +242,7 @@ func (a *analysis) bySection() {
 	first := map[key]*issue{}
 	a.issues = slices.DeleteFunc(a.issues, func(i *issue) bool {
 		lost := i.unknown || onlyPlace(i) && i.kind != "subpixel" && i.signature == "" && i.axis > 0
-		content := i.kind == "one-sided" || i.kind == "content"
+		content := (i.kind == "one-sided" || i.kind == "content") && !i.block
 		if !lost && !content || i.title == "Unexplained vertical space" {
 			return false
 		}
@@ -270,8 +270,20 @@ func (a *analysis) bySection() {
 			return false
 		}
 		if content {
+			if i.pixels > to.pixels && i.kind == to.kind { // the largest one names the group
+				*to, *i = *i, *to
+				if n = i.places[0].tgt; !side {
+					n = i.places[0].ref
+				}
+			}
 			for _, e := range i.evidence {
-				if line := boxLabel(p, n) + ": " + e; len(to.evidence) < evidenceMax {
+				line := e
+				for _, plain := range [...]string{"it takes ", "both take ", "the reference ", "the target ", "the drawings "} {
+					if strings.HasPrefix(e, plain) {
+						line = boxLabel(p, n) + ": " + e
+					}
+				}
+				if len(to.evidence) < evidenceMax {
 					to.evidence = append(to.evidence, line)
 				}
 			}
@@ -289,52 +301,232 @@ func (a *analysis) bySection() {
 	})
 }
 
-// impacts divides the changed pixels of each region among the issues that claim
-// it, so that the impacts together are never more than what changed. Issues that
-// move things weigh by how far they move them, the others by what they paint.
-func (a *analysis) impacts() map[*issue]int {
-	size := func(i *issue) float64 {
-		d := 0.0
-		for _, c := range i.changes {
-			u, ok1 := cssdiff.Px(c.ref)
-			v, ok2 := cssdiff.Px(c.tgt)
-			if ok1 && ok2 {
-				d = max(d, math.Abs(v-u))
+// grows is how much taller an issue makes the target, less than 0 when it makes
+// it shorter.
+func (a *analysis) grows(i *issue) float64 {
+	if !i.vertical {
+		return 0
+	}
+	sum, most := 0.0, 0.0
+	for _, p := range i.places {
+		switch {
+		case p.tgt < 0 && p.ref >= 0:
+			if n := &a.Ref.Nodes[p.ref]; n.Style["position"] != "absolute" && n.Style["position"] != "fixed" {
+				most = math.Min(most, -n.Rect.H)
+			}
+		case p.ref < 0 && p.tgt >= 0:
+			if n := &a.Tgt.Nodes[p.tgt]; n.Style["position"] != "absolute" && n.Style["position"] != "fixed" {
+				most = math.Max(most, n.Rect.H)
+			}
+		case p.tgt >= 0:
+			if d := a.Tgt.Nodes[p.tgt].Rect.H - a.Ref.Nodes[p.ref].Rect.H; i.kind != "spacing" && math.Abs(d) > math.Abs(most) {
+				most = d
 			}
 		}
-		return max(d, i.travel, 1)
 	}
-	folded := map[*issue]int{}
-	for _, h := range a.hushed {
-		for _, r := range h.regions {
-			folded[h.by] += a.Regions[r].ChangedPixels
+	for _, c := range i.changes {
+		if tall[c.prop] {
+			u, _ := cssdiff.Px(c.ref)
+			v, _ := cssdiff.Px(c.tgt)
+			sum += v - u
 		}
 	}
+	if i.kind == "spacing" || most == 0 {
+		return sum
+	}
+	return most
+}
+
+// shorter gives the rows that only one page has to the cause that makes that
+// page taller by as much. The alignment of the screenshots puts them where the
+// two pages stop being alike, which is often after the block that is missing.
+func (a *analysis) shorter() {
+	for n := range a.Regions {
+		g := &a.Regions[n]
+		if (g.Reference == nil) == (g.Target == nil) {
+			continue
+		}
+		strip, side, sign := g.Target, 1, 1.0
+		if strip == nil {
+			strip, side, sign = g.Reference, 0, -1.0
+		}
+		enough := func(i *issue) bool { return sign*a.grows(i) >= strip.H/2 }
+		if slices.ContainsFunc(a.issues, func(i *issue) bool { return enough(i) && slices.Contains(i.regions, n) }) {
+			continue
+		}
+		var by *issue
+		near := max(2*strip.H, nearStrip)
+		for _, i := range a.issues {
+			if !enough(i) {
+				continue
+			}
+			for _, p := range i.places {
+				at, page := p.ref, a.Ref
+				if side == 1 {
+					at, page = p.tgt, a.Tgt
+				}
+				if at < 0 {
+					continue
+				}
+				r := page.Nodes[at].Rect
+				if d := max(0, strip.Y-r.Y-r.H); r.Y <= strip.Y+strip.H && d < near {
+					by, near = i, d
+				}
+			}
+		}
+		if by != nil {
+			by.regions = append(by.regions, n)
+			slices.Sort(by.regions)
+			by.pixels += g.ChangedPixels
+		}
+	}
+}
+
+const nearStrip = 600.0 // CSS pixels between a cause and the rows it adds
+
+// tall lists the spaces that add to the height of the content.
+var tall = map[string]bool{"padding-top": true, "padding-bottom": true, "margin-top": true, "margin-bottom": true, "row-gap": true, "min-height": true, "height": true}
+
+// painted lists where an issue changes what is drawn, apart from what it moves.
+func (a *analysis) painted(i *issue) (refs, tgts []model.Rect) {
+	if a.moves(i) && i.kind != "arrangement" && i.kind != "tracks" {
+		return nil, nil
+	}
+	// The sides of a box that a border, a corner or a shadow touch.
+	around := len(i.changes) > 0 && (i.kind == "box" || i.kind == "wrapper")
+	sides := map[string]bool{}
+	outside := false
+	for _, c := range i.changes {
+		switch {
+		case !c.visual:
+		case strings.HasSuffix(c.prop, "-radius"):
+			sides["top"], sides["bottom"] = true, true
+		case strings.HasPrefix(c.prop, "border-"):
+			sides[strings.Split(c.prop, "-")[1]] = true
+		case c.prop == "box-shadow" || strings.HasPrefix(c.prop, "outline-"):
+			outside = true
+		default:
+			around = false
+		}
+	}
+	add := func(to *[]model.Rect, n *model.Node) {
+		if !around {
+			*to = append(*to, n.Rect)
+			return
+		}
+		for _, side := range [...]string{"top", "right", "bottom", "left"} {
+			if sides[side] {
+				*to = append(*to, edgeBand(n.Rect, side))
+			}
+			if d := reach(n); outside && d > 0 {
+				q := grow(n.Rect, d)
+				band := edgeBand(q, side)
+				switch side {
+				case "top":
+					band.H = d
+				case "bottom":
+					band.Y, band.H = q.Y+q.H-d, d
+				case "left":
+					band.W = d
+				case "right":
+					band.X, band.W = q.X+q.W-d, d
+				}
+				*to = append(*to, band)
+			}
+		}
+	}
+	for _, p := range i.places {
+		if p.ref >= 0 {
+			add(&refs, &a.Ref.Nodes[p.ref])
+		}
+		if p.tgt >= 0 {
+			add(&tgts, &a.Tgt.Nodes[p.tgt])
+		}
+	}
+	return refs, tgts
+}
+
+// mostlyGuessed is the part of a region that several causes have to show for all
+// of its pixels to be theirs.
+const mostlyGuessed = 0.25
+
+// impacts divides the changed pixels of each region among the issues that claim
+// it, so that the impacts together are never more than what changed. In a region
+// an issue weighs by the part of it that it paints or moves, and what it moves
+// by how far. Rows that one page lacks go to what makes the page that much
+// taller or shorter.
+func (a *analysis) impacts() map[*issue]int {
+	type claim struct {
+		ref, tgt         []model.Rect // painted
+		moveRef, moveTgt []model.Rect
+		size, grows      float64
+	}
 	claims := make([][]*issue, len(a.Regions))
+	facts := map[*issue]*claim{}
 	for _, i := range a.issues {
 		for _, r := range i.regions {
 			claims[r] = append(claims[r], i)
 		}
+		c := &claim{size: max(i.travel, 1), grows: a.grows(i)}
+		c.size = max(c.size, math.Abs(c.grows))
+		c.ref, c.tgt = a.painted(i)
+		for _, d := range i.changes {
+			u, ok1 := cssdiff.Px(d.ref)
+			v, ok2 := cssdiff.Px(d.tgt)
+			if ok1 && ok2 {
+				c.size = max(c.size, math.Abs(v-u))
+			}
+		}
+		for _, n := range i.leaves {
+			r, t := a.nodes(a.leaves[n].pair)
+			c.moveRef, c.moveTgt = append(c.moveRef, r.Rect), append(c.moveTgt, t.Rect)
+		}
+		facts[i] = c
 	}
 	out := map[*issue]int{}
 	for r, list := range claims {
-		total := a.Regions[r].ChangedPixels
+		g := &a.Regions[r]
+		share := func(ref, tgt []model.Rect) float64 {
+			s := 0.0
+			if g.Reference != nil {
+				s = covered(*g.Reference, ref)
+			}
+			if g.Target != nil {
+				s = max(s, covered(*g.Target, tgt))
+			}
+			return s
+		}
 		farthest, sum := 1.0, 0.0
 		for _, i := range list {
-			if a.moves(i) {
-				farthest = max(farthest, size(i))
+			if len(i.leaves) > 0 {
+				farthest = max(farthest, facts[i].size)
 			}
 		}
 		weight := make([]float64, len(list))
 		for n, i := range list {
-			weight[n] = float64(max(1, min(i.pixels+folded[i], total)))
-			if a.moves(i) {
-				weight[n] *= size(i) / farthest
+			c := facts[i]
+			own := share(c.ref, c.tgt)
+			switch {
+			case i.unknown:
+				weight[n] = 1
+			case g.Target == nil:
+				weight[n] = max(0, min(-c.grows/g.Reference.H, 1))
+			case g.Reference == nil:
+				weight[n] = max(0, min(c.grows/g.Target.H, 1))
+			default:
+				weight[n] = own + share(c.moveRef, c.moveTgt)*c.size/farthest
 			}
+			if i.kind == "one-sided" && (g.Reference == nil || g.Target == nil) {
+				weight[n] += own
+			}
+			weight[n] += 1e-6 // the boxes do not always show why it claims the region
 			sum += weight[n]
 		}
+		if len(list) > 1 && g.Reference != nil && g.Target != nil {
+			sum = max(sum, mostlyGuessed)
+		}
 		for n, i := range list {
-			out[i] += int(float64(total) * weight[n] / sum)
+			out[i] += int(float64(g.ChangedPixels) * (weight[n] / sum))
 		}
 	}
 	return out
@@ -365,19 +557,41 @@ func (a *analysis) inMoving(i int) bool {
 	return false
 }
 
+// Class names of the libraries that draw maps.
+var mapLibraries = map[string]bool{"leaflet": true, "mapboxgl": true, "maplibregl": true, "ol": true, "gm": true}
+
+// isTile tells whether a target element is one of the pictures that a map
+// library puts together: their styles are those of the library.
+func (a *analysis) isTile(i int) bool {
+	if n := &a.Tgt.Nodes[i]; n.Tag != "img" && n.Tag != "canvas" {
+		return false
+	}
+	tile, library := false, false
+	for n := 0; i >= 0 && n < 8; i, n = a.Tgt.Nodes[i].Parent, n+1 {
+		for _, w := range strings.FieldsFunc(strings.ToLower(a.Tgt.Nodes[i].Attrs["class"]), func(r rune) bool { return r == ' ' || r == '-' || r == '_' }) {
+			tile, library = tile || w == "tile" || w == "canvas", library || mapLibraries[w]
+		}
+	}
+	return tile && library
+}
+
 // states makes one issue of the positions that sliders and maps have at the
 // moment: a script writes them, and no style sheet has to change.
 func (a *analysis) states() {
 	var first *issue
 	a.issues = slices.DeleteFunc(a.issues, func(i *issue) bool {
 		at := i.places[0].tgt
-		if at < 0 || i.unknown || !a.inMoving(at) {
+		if at < 0 || i.unknown {
+			return false
+		}
+		tiles := !slices.ContainsFunc(i.places, func(p place) bool { return p.tgt < 0 || !a.isTile(p.tgt) })
+		if !tiles && !a.inMoving(at) {
 			return false
 		}
 		place := onlyPlace(i) && i.kind != "subpixel"
 		// The width of a track is that of its slides, or of the box around it.
-		moving := func(c change) bool { return motion[c.prop] || c.prop == "width" && i.kind == "size" }
-		if !place && !slices.ContainsFunc(i.changes, moving) {
+		moving := func(c change) bool { return tiles || motion[c.prop] || c.prop == "width" && i.kind == "size" }
+		if !place && !tiles && !slices.ContainsFunc(i.changes, moving) {
 			return false
 		}
 		rest := slices.DeleteFunc(slices.Clone(i.changes), moving)

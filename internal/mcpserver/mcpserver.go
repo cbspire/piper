@@ -59,7 +59,7 @@ func New(c Config) *mcp.Server {
 	writes := &mcp.ToolAnnotations{DestructiveHint: &no, IdempotentHint: true, OpenWorldHint: &no}
 
 	mcp.AddTool(s, &mcp.Tool{Name: "compare_pages", Annotations: opens,
-		Description: "Open two URLs in Chromium at one viewport, compare the screenshots and explain the differences. Takes from ten seconds to a few minutes. Returns the id for the other tools, the similarity and the most severe findings."}, t.comparePages)
+		Description: "Open two URLs in Chromium at one viewport, compare the screenshots and explain the differences. Takes from ten seconds to a few minutes. Returns the id for the other tools, the similarity and the findings with the largest impact."}, t.comparePages)
 	mcp.AddTool(s, &mcp.Tool{Name: "compare_viewports", Annotations: opens,
 		Description: "Like compare_pages at several viewports. Returns one summary for each."}, t.compareViewports)
 	mcp.AddTool(s, &mcp.Tool{Name: "get_comparison", Annotations: reads,
@@ -318,6 +318,7 @@ type listIn struct {
 	Severity string `json:"severity,omitempty" jsonschema:"only this severity: high, medium, low or info"`
 	Category string `json:"category,omitempty" jsonschema:"only this category: color, typography, spacing, layout, content, missing, extra or unknown"`
 	Search   string `json:"search,omitempty" jsonschema:"only findings with this text in the title, the cause or a selector"`
+	Fixable  bool   `json:"fixable,omitempty" jsonschema:"only findings with a CSS fix"`
 	Show     string `json:"show,omitempty" jsonschema:"findings (default); or, for debugging, suppressed (differences that are not findings) or regions (raw clusters of pixels), which ignore the filters"`
 	Offset   int    `json:"offset,omitempty" jsonschema:"findings to skip, from nextOffset of the previous page"`
 	Limit    int    `json:"limit,omitempty" jsonschema:"default 20, at most 50"`
@@ -347,7 +348,7 @@ func (t *tools) listDifferences(ctx context.Context, _ *mcp.CallToolRequest, in 
 	default:
 		return nil, none, errors.New("show must be findings, suppressed or regions")
 	}
-	q := compact.Query{Search: in.Search, Offset: in.Offset, Limit: bounded(in.Limit, 20, 50)}
+	q := compact.Query{Search: in.Search, Fixable: in.Fixable, Offset: in.Offset, Limit: bounded(in.Limit, 20, 50)}
 	if in.Severity != "" {
 		q.Severities = []string{in.Severity}
 	}

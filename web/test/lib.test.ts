@@ -117,6 +117,22 @@ describe('filters', () => {
     expect(ids({ query: 'BACKGROUND-color' })).toEqual(['f1'])
     expect(ids({ query: '.banner target' })).toEqual(['f3'])
   })
+  it('keeps the findings whose fix can be used', () => {
+    const fix = (css: string, safe: boolean) => ({
+      selector: 'p',
+      css,
+      declarations: [],
+      scope: { matches: 1, affected: 1, safe },
+    })
+    const list = [
+      { ...FINDINGS[0], id: 'safe', fix: fix('p {}', true) },
+      { ...FINDINGS[0], id: 'unsafe', fix: fix('p {}', false) },
+      { ...FINDINGS[0], id: 'none', fix: undefined },
+    ] as unknown as typeof FINDINGS
+    expect(applyFilters(list, { ...NO_FILTERS, fixable: true }).map((f) => f.id)).toEqual(['safe'])
+    expect(countFilters(list, NO_FILTERS).fixable).toBe(1)
+    expect(countFilters(list, { ...NO_FILTERS, fixable: true }).allCategories).toBe(1)
+  })
   it('counts what a click would show', () => {
     const counts = countFilters(FINDINGS, { ...NO_FILTERS, severities: ['high'] })
     expect(counts.severities).toMatchObject({ high: 2, medium: 1 })

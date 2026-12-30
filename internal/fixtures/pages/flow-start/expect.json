@@ -1,0 +1,10 @@
+{
+  "description": "The items of a row are centred instead of at the start; the reference says it with a new keyword.",
+  "selector": ".opening",
+  "category": "layout",
+  "property": "align-items",
+  "reference": "flow-start",
+  "target": "center",
+  "writes": "flex-start",
+  "fix": ".opening { align-items: flex-start; }"
+}

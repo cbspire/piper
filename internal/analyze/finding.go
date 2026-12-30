@@ -196,7 +196,7 @@ func (a *analysis) fix(i *issue) *model.Fix {
 	fix := &model.Fix{}
 	for _, d := range compress(i.changes) {
 		if d.fix != "" {
-			fix.Declarations = append(fix.Declarations, model.Declaration{Property: d.prop, Value: d.fix, Previous: d.tgt})
+			fix.Declarations = append(fix.Declarations, model.Declaration{Property: d.prop, Value: a.writable(d, i.owners[0]), Previous: d.tgt})
 		}
 	}
 	if len(fix.Declarations) == 0 {
@@ -223,6 +223,27 @@ func (a *analysis) fix(i *issue) *model.Fix {
 	}
 	fix.CSS = render(fix, false)
 	return fix
+}
+
+// writable replaces the computed keywords that only the newest browsers accept
+// in a style sheet.
+func (a *analysis) writable(c change, owner int) string {
+	head, word := "", c.fix
+	if n := strings.LastIndexByte(word, ' '); n >= 0 && (strings.HasPrefix(word, "safe ") || strings.HasPrefix(word, "unsafe ")) {
+		head, word = word[:n+1], word[n+1:]
+	}
+	side, ok := strings.CutPrefix(word, "flow-")
+	if !ok || side != "start" && side != "end" {
+		return c.fix
+	}
+	box := &a.Tgt.Nodes[owner]
+	if strings.HasSuffix(c.prop, "-self") && box.Parent >= 0 {
+		box = &a.Tgt.Nodes[box.Parent]
+	}
+	if strings.HasSuffix(box.Style["display"], "flex") {
+		side = "flex-" + side
+	}
+	return head + side
 }
 
 const (

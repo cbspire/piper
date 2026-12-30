@@ -195,6 +195,7 @@ func (c *cutter) difference(f *model.Finding) Difference {
 type Query struct {
 	Severities, Categories []string
 	Search                 string
+	Fixable                bool // only those with a CSS fix that can be used
 	Offset, Limit          int
 }
 
@@ -220,7 +221,7 @@ func List(rep *model.Report, q Query) Page {
 				text += "\n" + e.Selector
 			}
 		}
-		if !in(q.Severities, string(f.Severity)) || !in(q.Categories, string(f.Category)) || !strings.Contains(strings.ToLower(text), search) {
+		if !in(q.Severities, string(f.Severity)) || !in(q.Categories, string(f.Category)) || !strings.Contains(strings.ToLower(text), search) || q.Fixable && !f.Fix.Usable() {
 			continue
 		}
 		if out.Total >= q.Offset && len(out.Differences) < q.Limit {

@@ -1,0 +1,9 @@
+{
+  "description": "A dot of four pixels and a button have other colours; only the button is worth a finding.",
+  "selector": ".button",
+  "property": "background-color",
+  "category": "color",
+  "findings": 1,
+  "suppressed": ".dot",
+  "fix": ".button { background-color: #0b69a3; } .dot { background-color: #102a43; }"
+}

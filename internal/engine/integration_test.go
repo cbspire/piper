@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -174,6 +175,7 @@ func compareCase(t *testing.T, e *Engine, base string, c fixtures.Case, v model.
 
 func checkCase(t *testing.T, c fixtures.Case, rep *model.Report) {
 	t.Helper()
+	t.Log(describe(rep))
 	x := c.Expect
 	if x.Unstable != "" && !hasWarning(rep, "changing between two captures") {
 		t.Errorf("no warning about the unstable area: %v", rep.Warnings)
@@ -196,6 +198,7 @@ func checkCase(t *testing.T, c fixtures.Case, rep *model.Report) {
 	if f == nil {
 		t.Fatalf("no finding for %s %s %s: %s", x.Category, x.Selector, x.Property, describe(rep))
 	}
+	checkOrder(t, x, rep, f)
 	if x.Repeated > 1 && len(f.Occurrences)+1 != x.Repeated {
 		t.Errorf("%d occurrences, want %d", len(f.Occurrences)+1, x.Repeated)
 	}
@@ -227,6 +230,36 @@ func checkCase(t *testing.T, c fixtures.Case, rep *model.Report) {
 	}
 	if v.Status != "resolved" || v.AfterPixels >= v.BeforePixels || f.Cause.Status != model.CauseConfirmed {
 		t.Errorf("the fix did not resolve it: %s", describe(rep))
+	}
+}
+
+// checkOrder checks what the report puts first, leaves out and proposes.
+func checkOrder(t *testing.T, x fixtures.Expect, rep *model.Report, f *model.Finding) {
+	t.Helper()
+	if !strings.Contains(f.Title, x.Title) {
+		t.Errorf("%q does not say %q", f.Title, x.Title)
+	}
+	if x.First && f.ID != rep.Findings[0].ID {
+		t.Errorf("%s is not the first finding: %s", f.ID, describe(rep))
+	}
+	if x.Findings > 0 && len(rep.Findings) != x.Findings {
+		t.Errorf("%d findings, want %d: %s", len(rep.Findings), x.Findings, describe(rep))
+	}
+	if f.Impact < x.MinImpact {
+		t.Errorf("impact %d, want at least %d: %s", f.Impact, x.MinImpact, describe(rep))
+	}
+	if x.Suppressed != "" && !slices.ContainsFunc(rep.Suppressed, func(s model.Suppressed) bool {
+		return s.Element != nil && strings.Contains(s.Element.Selector+s.Element.HTML, strings.TrimPrefix(x.Suppressed, "."))
+	}) {
+		t.Errorf("%s is not suppressed: %+v", x.Suppressed, rep.Suppressed)
+	}
+	if x.Writes != "" && (f.Fix == nil || !slices.ContainsFunc(f.Fix.Declarations, func(d model.Declaration) bool { return d.Value == x.Writes })) {
+		t.Errorf("the fix does not say %s: %+v", x.Writes, f.Fix)
+	}
+	for _, other := range rep.Findings {
+		if x.Never != "" && mentionsProperty(&other, x.Never) {
+			t.Errorf("%s is about %s: %s", other.ID, x.Never, describe(rep))
+		}
 	}
 }
 
@@ -295,8 +328,8 @@ func describe(rep *model.Report) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "%d changed pixels, %d regions, warnings %q", rep.Summary.ChangedPixels, len(rep.Regions), rep.Warnings)
 	for _, f := range rep.Findings {
-		fmt.Fprintf(&b, "\n  %s [%s] %s | cause %s: %s %s | %s | +%d occurrences, %d cascaded, regions %v", f.ID, f.Category, f.Title,
-			f.Cause.Status, f.Cause.Selector, f.Cause.Property, f.Cause.Declaration, len(f.Occurrences), f.Cascaded, f.Regions)
+		fmt.Fprintf(&b, "\n  %s [%s] %s | cause %s: %s %s | %s | impact %d, +%d occurrences, %d cascaded, regions %v", f.ID, f.Category, f.Title,
+			f.Cause.Status, f.Cause.Selector, f.Cause.Property, f.Cause.Declaration, f.Impact, len(f.Occurrences), f.Cascaded, f.Regions)
 		if f.Fix != nil {
 			fmt.Fprintf(&b, "\n     fix %q", f.Fix.CSS)
 			if v := f.Fix.Verification; v != nil {

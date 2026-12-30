@@ -133,7 +133,7 @@ function Clean({ report }: { report: Report }) {
 
 function FilterMenu({ report, filters, onFilters }: Pick<Props, 'report' | 'filters' | 'onFilters'>) {
   const counts = countFilters(report.findings, filters)
-  const active = filters.severities.length + (filters.category ? 1 : 0)
+  const active = filters.severities.length + (filters.category ? 1 : 0) + (filters.fixable ? 1 : 0)
   const toggle = (severity: Severity) =>
     onFilters({
       ...filters,
@@ -188,6 +188,16 @@ function FilterMenu({ report, filters, onFilters }: Pick<Props, 'report' | 'filt
             </option>
           ))}
         </NativeSelect>
+        <button
+          type="button"
+          aria-pressed={filters.fixable}
+          aria-label={`With a CSS fix, ${counts.fixable}`}
+          onClick={() => onFilters({ ...filters, fixable: !filters.fixable })}
+          className="mt-3 flex h-7 w-full items-center gap-2 rounded-md px-2 hover:bg-fill aria-pressed:bg-fill-hover aria-pressed:font-medium"
+        >
+          With a CSS fix
+          <span className="ml-auto font-normal text-muted">{counts.fixable}</span>
+        </button>
         <Button
           disabled={!active}
           onClick={() => onFilters({ ...NO_FILTERS, query: filters.query })}

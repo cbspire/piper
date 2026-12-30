@@ -110,6 +110,9 @@ func TestUnsafeFixes(t *testing.T) {
 	ok := fixed("f2", "")
 	ok.Fix.Scope = &model.Scope{Matches: 2, Affected: 2, Safe: true}
 	rep := &model.Report{Findings: []model.Finding{f, ok}}
+	if p := List(rep, Query{Fixable: true, Limit: 20}); p.Total != 1 || p.Differences[0].ID != "f2" {
+		t.Errorf("fixable: %+v", p)
+	}
 	r, err := Remedies(rep, RemedyQuery{Limit: 9})
 	if err != nil || len(r.Fixes) != 1 || r.Fixes[0].Finding != "f2" || r.Unsafe != 1 || strings.Contains(r.CSS(), "f1{}") {
 		t.Errorf("%+v %v", r, err)

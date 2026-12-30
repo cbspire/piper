@@ -78,7 +78,7 @@ func TestHeightThatComesFromTheContent(t *testing.T) {
 	}
 }
 
-func TestUnexplainedIsOneGroupPerSectionAndLast(t *testing.T) {
+func TestUnexplainedIsOneGroupPerSection(t *testing.T) {
 	page := func(colour string) *model.Page {
 		return Page(E("section", "a", "", p("First words"), E("div", "", "height: 400px"), p("Second words")), E("h2", "", colour, T("A title")))
 	}
@@ -90,10 +90,10 @@ func TestUnexplainedIsOneGroupPerSectionAndLast(t *testing.T) {
 		}
 	}
 	o := runWith(t, ref, tgt, regions, nil)
-	if len(o.Findings) != 2 || o.Findings[0].Fix == nil || o.Findings[1].Cause.Status != model.CauseUnexplained || !slices.Equal(o.Findings[1].Regions, []string{"r1", "r2"}) {
+	if len(o.Findings) != 2 || o.Findings[1].Fix == nil || o.Findings[0].Cause.Status != model.CauseUnexplained || !slices.Equal(o.Findings[0].Regions, []string{"r1", "r2"}) {
 		t.Fatalf("%s", titles(o))
 	}
-	if o.SuppressedTotal != 1 || o.Suppressed[0].By != "f2" || o.Suppressed[0].Reason == "" {
+	if o.SuppressedTotal != 1 || o.Suppressed[0].By != "f1" || o.Suppressed[0].Reason == "" {
 		t.Errorf("%+v", o.Suppressed)
 	}
 }
@@ -232,5 +232,37 @@ func TestVariableInsteadOfALongList(t *testing.T) {
 	AttachRules(f, nil, []model.Rule{{Selector: ".e-a1b2c3d-l", Property: "font-family", Value: "var(--text-font)", Active: true}})
 	if f.Fix.Selector != ":root" || !strings.Contains(f.Fix.CSS, "--text-font: Lato") || len(f.Alternatives) == 0 || f.Alternatives[0].Selector != list {
 		t.Errorf("%+v %+v", f.Fix, f.Alternatives)
+	}
+}
+
+// The rows that one page lacks can be far below what makes it shorter: they
+// count for it all the same.
+func TestRowsOfOnePageGoToTheirCause(t *testing.T) {
+	block := E("section", "map", "height: 300px; background-color: rgb(90, 150, 210)", T("Old pier"))
+	ref := Page(p("Before"), block, p("After"), p("Last"))
+	tgt := Page(p("Before"), p("After"), p("Last"))
+	regions := Regions(ref, tgt)
+	rows := model.Rect{X: 0, Y: 400, W: ref.Width, H: 300}
+	regions = append(regions, model.Region{ID: "rows", Reference: &rows, ChangedPixels: 90000, MeanDelta: 0.4})
+	f := runWith(t, ref, tgt, regions, nil).Findings[0]
+	if f.Category != model.CategoryMissing || f.Impact < 90000 || !slices.Contains(f.Regions, "rows") {
+		t.Errorf("%s %d %v", f.Title, f.Impact, f.Regions)
+	}
+}
+
+func TestWritable(t *testing.T) {
+	pg := Page(E("div", "row", "display: flex", E("div", "item", "display: block", T("One"))), E("div", "grid", "display: grid", T("Two")))
+	a := &analysis{Input: Input{Tgt: pg}}
+	at := func(class string) int {
+		return slices.IndexFunc(pg.Nodes, func(n model.Node) bool { return n.Attrs["class"] == class })
+	}
+	for _, x := range [][4]string{
+		{"row", "align-items", "flow-start", "flex-start"}, {"row", "align-items", "safe flow-end", "safe flex-end"},
+		{"item", "align-self", "flow-start", "flex-start"}, {"item", "align-items", "flow-start", "start"},
+		{"grid", "align-items", "flow-end", "end"}, {"grid", "align-items", "center", "center"}, {"row", "display", "flow-root", "flow-root"},
+	} {
+		if got := a.writable(change{prop: x[1], fix: x[2]}, at(x[0])); got != x[3] {
+			t.Errorf("%s %s: %s is written %s, want %s", x[0], x[1], x[2], got, x[3])
+		}
 	}
 }

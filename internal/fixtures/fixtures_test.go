@@ -30,7 +30,8 @@ func TestCases(t *testing.T) {
 	}
 	for _, name := range strings.Fields(`one-px-offset typography color spacing missing-element extra-element
 		same-render-different-html ancestor-typography parent-shift vertical-shift dynamic repeated-components
-		different-height responsive css-variables fix-verification identical`) {
+		different-height responsive css-variables fix-verification identical
+		ranking footer-layout missing-group shadow-elsewhere tiny flow-start map-tiles`) {
 		if !seen[name] {
 			t.Errorf("no case %s", name)
 		}

@@ -21,29 +21,23 @@ State on 30 December 2026. Work was stopped on request, not because it was finis
 
 ## Known problems, most important first
 
-1. **Ranking.** Findings with a CSS fix come before those without one, so a missing map with almost half of the changed pixels was listed 29th. Order by `impact`, then confidence, then id. Treat "has a fix" as a filter.
-2. **Impact of layout causes.** A strip that exists on one side only is not counted for the cause that creates it. A footer that is 400 px taller because of `display: block` instead of `flex` got an impact of 72 pixels.
-3. **Missing groups.** A block with a label and five logos was not clearly reported as one missing item.
-4. **Duplicates.** A shadow that sits on another element of the header gives two findings. They have one cause.
-5. **Tiny findings.** Below about ten pixels, and when they cause nothing else, they belong in `suppressed`.
-6. **Fix values.** `align-items: flow-start` appeared in a proposed fix. Check that it is a real computed value, and write `flex-start` or `start` in patches.
-7. **Map tiles.** `mix-blend-mode` on the tiles of a map was ranked high. It is the state of the map, not a style to correct.
-8. **Selector safety is per page.** `compare` calls a selector safe after looking at the captured page only. Generic utility classes may be used differently elsewhere; `remediate` with several pages is the check for that.
-9. **Possibly unstable tests.** `TestContentThatChangesBetweenVisits` failed now and then, and the cause was not found.
-10. **Windows.** Because of a bug in Go 1.27 ([golang/go#81238](https://github.com/golang/go/issues/81238)), a nil dereference inside Piper can end the whole process on Windows instead of becoming an error of one comparison. Update Go when it is fixed.
-11. **Chrome contacts Google by itself.** In a test run on local pages, connections to `www.google.com`, `accounts.google.com`, `www.gstatic.com` and `clients2.google.com` went through the proxy, although no page asked for them. What they carry was not examined. The README says that Piper sends nothing to third parties: turn these requests off, or correct the README. They cannot simply be blocked by host, because compared pages may use the same hosts.
+1. **Selector safety is per page.** `compare` calls a selector safe after looking at the captured page only. Generic utility classes may be used differently elsewhere; `remediate` with several pages is the check for that.
+2. **Possibly unstable tests.** `TestContentThatChangesBetweenVisits` failed now and then, and the cause was not found.
+3. **Windows.** Because of a bug in Go 1.27 ([golang/go#81238](https://github.com/golang/go/issues/81238)), a nil dereference inside Piper can end the whole process on Windows instead of becoming an error of one comparison. Update Go when it is fixed.
+4. **Chrome contacts Google by itself.** In a test run on local pages, connections to `www.google.com`, `accounts.google.com`, `www.gstatic.com` and `clients2.google.com` went through the proxy, although no page asked for them. What they carry was not examined. The README says that Piper sends nothing to third parties: turn these requests off, or correct the README. They cannot simply be blocked by host, because compared pages may use the same hosts.
 
-Points 1 to 7 are in `internal/analyze`. None of them was started.
+5. **Impact is an estimate.** Causes that share an area divide its pixels by what they paint, how far they move things and how many rows they add. On a real home page a small missing label came first because it was held responsible for the whole first screen that it moved. The total is never more than what changed, but the share of one cause can be wrong.
+
+The seven earlier problems with ranking, layout impact, missing groups, duplicate shadows, tiny findings, `flow-start` and map tiles are fixed. Each has a pair of pages in `internal/fixtures/pages` that fails with the earlier code.
 
 ## Web interface
 
-The redesign with Radix and shadcn-style components is merged. All 57 tests pass, with axe checks. It was looked at from 390 to 1600 pixels wide, in light and dark, with the invented data of `web/scripts/mock-api.mjs`, and used with the real server and its content security policy. A comparison in progress was not looked at, and nobody tried it with a screen reader.
+The redesign with Radix and shadcn-style components is merged. All 58 tests pass, with axe checks. It was looked at from 390 to 1600 pixels wide, in light and dark, with the invented data of `web/scripts/mock-api.mjs`, and used with the real server and its content security policy. A comparison in progress was not looked at, and nobody tried it with a screen reader.
 
 ## Next steps
 
-1. Do points 1 to 7, each with a fixture.
-2. Run `piper remediate` on an authorised pair: build the patch on some pages, pass others with `--validate-page`, on desktop and mobile. Run it twice and compare the patches.
-3. Have the code and its security reviewed by someone who did not write it. That has not happened.
+1. Run `piper remediate` on an authorised pair: build the patch on some pages, pass others with `--validate-page`, on desktop and mobile. Run it twice and compare the patches.
+2. Have the code and its security reviewed by someone who did not write it. That has not happened.
 
 ## Decisions to respect
 

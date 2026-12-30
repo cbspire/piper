@@ -39,6 +39,14 @@ type Expect struct {
 	Moved     int    `json:"moved"`    // elements displaced by the cause
 	Unstable  string `json:"unstable"` // element that keeps changing by itself
 
+	Title      string `json:"title"`      // words that the title of its finding has
+	First      bool   `json:"first"`      // its finding comes before all the others
+	Findings   int    `json:"findings"`   // findings in the report, no more and no less
+	MinImpact  int    `json:"minImpact"`  // changed pixels that the cause has to account for
+	Suppressed string `json:"suppressed"` // element whose difference is left out
+	Writes     string `json:"writes"`     // value that the proposed fix has to use
+	Never      string `json:"never"`      // property that no finding may propose
+
 	Fix string `json:"fix"` // CSS that makes the target identical; empty when CSS cannot
 }
 

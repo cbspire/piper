@@ -1,6 +1,7 @@
 package analyze
 
 import (
+	"cmp"
 	"fmt"
 	"maps"
 	"math"
@@ -8,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/cbspire/piper/internal/cssdiff"
 	"github.com/cbspire/piper/internal/match"
 	"github.com/cbspire/piper/internal/model"
 )
@@ -20,8 +22,10 @@ const scriptedMin = 3 // elements placed one by one that make a group
 func (a *analysis) gather() {
 	a.scripted()
 	a.replaced()
+	a.blocks()
 	a.missingTogether()
 	a.swapped()
+	a.shadowElsewhere()
 	a.restyled()
 	a.oneElement()
 	clear(a.explained)
@@ -88,6 +92,123 @@ func (a *analysis) scripted() {
 		first.confidence = 0.5
 		first.summary = "Each part is placed on its own, as a script does."
 		first.noFix = "The values come from a script, not from a style sheet."
+	}
+	a.issues = slices.DeleteFunc(a.issues, func(i *issue) bool { return gone[i] })
+}
+
+const (
+	blockMin = 3 // texts and pictures that make a block
+	ofPage   = 0.5
+	// blockArea is the changed area, in CSS pixels, that makes a block of anything.
+	blockArea = 20000
+)
+
+// blocks makes one issue of the parts of one block that a page lacks: a label
+// and the logos after it are one thing to add. The block is the largest element
+// where most of what is seen has no counterpart.
+func (a *analysis) blocks() {
+	type key struct {
+		title string
+		top   int
+	}
+	missing := func(i *issue) bool {
+		return i.kind == "one-sided" && len(i.places) == 1 && (i.title == "Missing in the target" || i.title == "Only in the target")
+	}
+	type total struct{ all, lost int }
+	var counts [2]map[int]total
+	for side, p := range [...]*model.Page{a.Ref, a.Tgt} {
+		counts[side] = map[int]total{}
+		to := [...]map[int]int{a.Match.RefTo, a.Match.TgtTo}[side]
+		for j := range p.Nodes {
+			n := &p.Nodes[j]
+			if !n.Visible || (n.Kind != model.KindText || clean(n.Text) == "") && n.Image == "" {
+				continue
+			}
+			_, found := to[j]
+			for q := j; q >= 0; q = p.Nodes[q].Parent {
+				c := counts[side][q]
+				c.all++
+				if !found {
+					c.lost++
+				}
+				counts[side][q] = c
+			}
+		}
+	}
+	// top is the block that a node belongs to, the node itself at least.
+	top := func(side int, i int) int {
+		p, best := [...]*model.Page{a.Ref, a.Tgt}[side], i
+		for q := p.Nodes[i].Parent; q >= 0; q = p.Nodes[q].Parent {
+			n, c := &p.Nodes[q], counts[side][q]
+			if n.Tag == "body" || n.Tag == "main" || n.Tag == "html" || n.Rect.W*n.Rect.H > ofPage*p.Width*p.Height {
+				break
+			}
+			if c.lost >= blockMin && 10*c.lost >= 7*c.all {
+				best = q
+			}
+		}
+		return best
+	}
+	where := func(i *issue) (key, *model.Page, int) {
+		if n := i.places[0].tgt; n >= 0 {
+			return key{i.title, top(1, n)}, a.Tgt, 1
+		}
+		return key{i.title, top(0, i.places[0].ref)}, a.Ref, 0
+	}
+	groups := map[key][]*issue{}
+	for _, i := range a.issues {
+		if missing(i) {
+			k, _, _ := where(i)
+			groups[k] = append(groups[k], i)
+		}
+	}
+	gone := map[*issue]bool{}
+	for _, i := range a.issues {
+		if gone[i] || !missing(i) {
+			continue
+		}
+		k, p, side := where(i)
+		list, c := groups[k], counts[side][k.top]
+		i.block = c.lost >= blockMin || float64(i.pixels) >= blockArea*a.density()
+		if len(list) < 2 {
+			continue
+		}
+		parent := func(o *issue) int {
+			if side == 1 {
+				return p.Nodes[o.places[0].tgt].Parent
+			}
+			return p.Nodes[o.places[0].ref].Parent
+		}
+		if c.lost < c.all && !slices.ContainsFunc(list, func(o *issue) bool { return parent(o) != parent(i) }) {
+			continue // some items of one list: see missingTogether
+		}
+		i.block = true
+		var parts []string
+		for _, o := range list {
+			n := o.places[0].ref
+			if side == 1 {
+				n = o.places[0].tgt
+			}
+			if len(parts) < evidenceMax {
+				parts = append(parts, boxLabel(p, n)+": "+o.evidence[len(o.evidence)-1])
+			}
+			if o != i {
+				gone[o] = true
+				a.absorb(i, o)
+				i.vertical, i.cascaded = i.vertical || o.vertical, max(i.cascaded, o.cascaded)
+				i.confidence = min(i.confidence, o.confidence)
+			}
+		}
+		i.places = []place{{k.top, -1}}
+		if side == 1 {
+			i.places = []place{{-1, k.top}}
+		}
+		i.signature = signature(p, k.top)
+		if c.lost < c.all {
+			i.title = [...]string{"Mostly missing in the target", "Mostly only in the target"}[side]
+			i.summary = "Most of what is in this block is on one page only."
+		}
+		i.evidence = append([]string{fmt.Sprintf("%d of the %d texts and pictures in it have no counterpart", c.lost, c.all)}, parts...)
 	}
 	a.issues = slices.DeleteFunc(a.issues, func(i *issue) bool { return gone[i] })
 }
@@ -302,6 +423,82 @@ func (a *analysis) swapped() {
 		}
 	}
 	a.issues = slices.DeleteFunc(a.issues, func(i *issue) bool { return gone[i] })
+}
+
+// shadowElsewhere handles a shadow that the two pages draw on different
+// elements, one inside the other, with the same edges. It is one shadow: what
+// can differ is its value, on the element that has it in the target.
+func (a *analysis) shadowElsewhere() {
+	const levels = 4
+	none := func(v string) bool { return cssdiff.Shadow(v) == "none" }
+	edges := func(r, t model.Rect) bool {
+		top, bottom := t.Y-match.TargetY(a.Bands, r.Y), t.Y+t.H-match.TargetY(a.Bands, r.Y+r.H)
+		return math.Abs(r.X-t.X) <= 4 && math.Abs(r.W-t.W) <= 4 && math.Abs(top) <= 12 && math.Abs(bottom) <= 12
+	}
+	// near finds the closest element around or inside a node that has a shadow.
+	near := func(p *model.Page, i int, fits func(model.Rect) bool) int {
+		good := func(q int) bool {
+			n := &p.Nodes[q]
+			return n.Kind == model.KindElement && n.Visible && !none(n.Style["box-shadow"]) && fits(n.Rect)
+		}
+		for q, n := i, 0; q >= 0 && n <= levels; q, n = p.Nodes[q].Parent, n+1 {
+			if good(q) {
+				return q
+			}
+		}
+		for j := i + 1; j < len(p.Nodes) && inside(p, i, j); j++ {
+			if good(j) && steps(p, j, i) < levels {
+				return j
+			}
+		}
+		return -1
+	}
+	first := map[place]*issue{}
+	a.issues = slices.DeleteFunc(a.issues, func(i *issue) bool {
+		at := slices.IndexFunc(i.changes, func(c change) bool { return c.prop == "box-shadow" && none(c.ref) != none(c.tgt) })
+		if at < 0 || len(i.places) != 1 || len(i.owners) != 1 || i.places[0].ref < 0 || i.places[0].tgt < 0 {
+			return false
+		}
+		p := i.places[0]
+		if none(i.changes[at].ref) {
+			p.tgt = i.owners[0]
+			p.ref = near(a.Ref, p.ref, func(r model.Rect) bool { return edges(r, a.Tgt.Nodes[p.tgt].Rect) })
+		} else {
+			// The shadow of a wrapper is not on the element that was matched.
+			if p.ref = near(a.Ref, p.ref, func(model.Rect) bool { return true }); p.ref >= 0 {
+				p.tgt = near(a.Tgt, p.tgt, func(t model.Rect) bool { return edges(a.Ref.Nodes[p.ref].Rect, t) })
+			}
+		}
+		if p.ref < 0 || p.tgt < 0 {
+			return false
+		}
+		rest := slices.Delete(slices.Clone(i.changes), at, at+1)
+		u, v := a.Ref.Nodes[p.ref].Style["box-shadow"], a.Tgt.Nodes[p.tgt].Style["box-shadow"]
+		if cssdiff.Shadow(u) != cssdiff.Shadow(v) {
+			if old := first[p]; old != nil {
+				a.absorb(old, &issue{regions: i.regions, leaves: i.leaves, travel: i.travel})
+				old.pixels = max(old.pixels, i.pixels)
+			} else {
+				c := *i
+				c.kind, c.where, c.places, c.owners, c.ownerRef = "box", "on", []place{p}, []int{p.tgt}, p.ref
+				c.changes = []change{{prop: "box-shadow", ref: u, tgt: v, fix: u, visual: true}}
+				c.title, c.category = describe(c.changes)
+				c.summary, c.noFix, c.signature = "", "", signature(a.Tgt, p.tgt)
+				c.confidence = max(c.confidence, 0.7)
+				c.evidence = []string{fmt.Sprintf("the shadow is on %s in the reference and on %s in the target", shortName(&a.Ref.Nodes[p.ref]), shortName(&a.Tgt.Nodes[p.tgt]))}
+				first[p] = &c
+			}
+		}
+		if len(rest) == 0 {
+			return true
+		}
+		i.changes = rest
+		i.title, i.category = describe(rest)
+		return false
+	})
+	for _, p := range slices.SortedFunc(maps.Keys(first), func(x, y place) int { return cmp.Compare(x.tgt, y.tgt) }) {
+		a.issues = append(a.issues, first[p])
+	}
 }
 
 const restyledMin = 3 // issues of one element that make it another style

@@ -1,0 +1,5 @@
+.site-footer {
+  display: block;
+  justify-content: space-between;
+  border-top: 12px solid #f0b429;
+}

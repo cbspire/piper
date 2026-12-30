@@ -58,7 +58,7 @@ const (
 	evidenceMax       = 12 // lines of one content finding
 )
 
-// Run produces the findings, most severe first.
+// Run produces the findings, the ones with the largest impact first.
 func Run(in Input) *Output {
 	out := &Output{}
 	if len(in.Regions) == 0 || in.Ref == nil || in.Tgt == nil || in.Match == nil {
@@ -76,6 +76,7 @@ func Run(in Input) *Output {
 	a.pageEnd()
 	a.unexplained()
 	a.suppress()
+	a.shorter()
 	a.write(out)
 	a.notes(out)
 	for side, list := range [...][]int{in.Match.OnlyRef, in.Match.OnlyTgt} {
@@ -123,6 +124,7 @@ type issue struct {
 	pixels     int
 	unknown    bool
 	vertical   bool    // changes the height of the page above what follows
+	block      bool    // a whole block of one page, not to be mixed with the small parts
 	contrast   float64 // colour distance, 0 when it does not apply
 	signature  string  // component pattern, to group recurring issues
 	// moves tells which pairs it displaces, with all their content, and by how
@@ -377,26 +379,22 @@ func (a *analysis) pageEnd() {
 	}
 }
 
-// write turns the issues into findings: first the ones with a fix, by the
-// improvement to expect, then what CSS cannot change, then what has no cause.
+// tiny is the number of changed pixels under which a difference that causes
+// nothing else is not worth a finding.
+const tiny = 10
+
+// write turns the issues into findings, the ones that change most of the pixels
+// first. Whether CSS can fix them does not matter: a missing block comes before
+// a wrong colour in a corner.
 func (a *analysis) write(out *Output) {
 	type entry struct {
 		f model.Finding
 		w Wanted
 		i *issue
 	}
-	class := func(f *model.Finding) int {
-		switch {
-		case f.Cause.Status == model.CauseUnexplained:
-			return 2
-		case f.Fix == nil:
-			return 1
-		}
-		return 0
-	}
-	worth := func(f *model.Finding) float64 { return float64(f.Impact) * f.Cause.Confidence }
 	var all []entry
 	impact := a.impacts()
+	a.hushTiny(impact)
 	for _, i := range a.issues {
 		f, w := a.finding(i)
 		f.Impact = impact[i]
@@ -404,8 +402,8 @@ func (a *analysis) write(out *Output) {
 	}
 	slices.SortStableFunc(all, func(x, y entry) int {
 		return cmp.Or(
-			cmp.Compare(class(&x.f), class(&y.f)),
-			cmp.Compare(worth(&y.f), worth(&x.f)),
+			cmp.Compare(y.f.Impact, x.f.Impact),
+			cmp.Compare(y.f.Cause.Confidence, x.f.Cause.Confidence),
 			cmp.Compare(rank(x.f.Severity), rank(y.f.Severity)),
 			cmp.Compare(y.f.Pixels, x.f.Pixels),
 			strings.Compare(x.f.Title, y.f.Title))
@@ -433,6 +431,25 @@ func (a *analysis) write(out *Output) {
 		}
 		out.Suppressed = append(out.Suppressed, s)
 	}
+}
+
+// hushTiny leaves out the differences of a few pixels, unless there is nothing
+// else to report.
+func (a *analysis) hushTiny(impact map[*issue]int) {
+	small := func(i *issue) bool {
+		return max(i.pixels, impact[i]) < tiny && i.cascaded == 0 && !i.vertical && len(i.moves) == 0 &&
+			!slices.ContainsFunc(i.regions, func(r int) bool { return blankStrip(a.Regions[r]) })
+	}
+	if !slices.ContainsFunc(a.issues, func(i *issue) bool { return !small(i) }) {
+		return
+	}
+	a.issues = slices.DeleteFunc(a.issues, func(i *issue) bool {
+		if !small(i) {
+			return false
+		}
+		a.hushed = append(a.hushed, suppressed{slices.Clone(i.regions), i.places[0], nil, fmt.Sprintf("It changes fewer than %d pixels and moves nothing.", tiny)})
+		return true
+	})
 }
 
 func rank(s model.Severity) int {

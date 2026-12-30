@@ -39,6 +39,8 @@ Coordinates are CSS pixels from the top left of the document, unless noted. Pixe
 
 ## `findings[]`
 
+The ones with the largest `impact` come first, whether CSS can fix them or not.
+
 | Field | Content |
 | --- | --- |
 | `id`, `title`, `severity` | `f1`, `f2`, … |
@@ -54,7 +56,7 @@ Coordinates are CSS pixels from the top left of the document, unless noted. Pixe
 | `cascaded` | Number of elements displaced only as a consequence |
 | `alternatives` | Other candidate fixes for the same pixels, best first (optional) |
 | `changedPixels` | Size of the finding |
-| `impact` | Changed pixels the cause accounts for, with those suppressed because of it |
+| `impact` | Changed pixels the cause accounts for, with those suppressed because of it. Causes that share an area divide its pixels, so the impacts together are never more than what changed |
 | `fix.scope` | How many elements the selector matches, how many have the difference, and whether it is `safe` on this page |
 
 ### `cause.status`

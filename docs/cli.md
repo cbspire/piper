@@ -8,7 +8,7 @@
 | `piper serve` | Start the web interface and its API |
 | `piper mcp` | Serve coding agents, see [mcp.md](mcp.md) |
 | `piper list` | List the stored comparisons (`--limit`, `--json`) |
-| `piper show ID [FINDING]` | List the findings, or explain one. Filters: `--severity`, `--category`, `--search`. `--regions` and `--suppressed` print the raw differences |
+| `piper show ID [FINDING]` | List the findings, or explain one. Filters: `--severity`, `--category`, `--search`, `--fixable`. `--regions` and `--suppressed` print the raw differences |
 | `piper fix ID [FINDING]` | Print the proposed CSS; `--verified` keeps only fixes that were measured and helped |
 | `piper screenshot ID [FINDING\|REGION]` | Write part of a screenshot as PNG (`--side`, `--full`, `--rect`) |
 | `piper export ID` | Write a stored comparison to a file (`--format html`, `json`, `markdown` or `text`, `--output`, `--force` to replace) |

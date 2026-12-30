@@ -2,9 +2,9 @@
 
 FROM --platform=$BUILDPLATFORM node:26-trixie-slim AS web
 WORKDIR /src/web
-ENV COREPACK_ENABLE_DOWNLOAD_PROMPT=0
-RUN corepack enable
 COPY web/package.json web/pnpm-lock.yaml ./
+# Node has no corepack since version 25: install the pnpm that package.json names.
+RUN npm install --global "$(node -p 'require("./package.json").packageManager')"
 RUN pnpm install --frozen-lockfile
 COPY web/ ./
 RUN pnpm build

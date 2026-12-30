@@ -102,6 +102,7 @@ body {
   width: 220px;
   padding: 16px;
   background: #f0f4f8;
+  font-variant-numeric: tabular-nums;
 }
 
 .carousel {

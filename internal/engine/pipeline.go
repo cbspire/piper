@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"image"
+	"math"
 	"slices"
 	"strings"
 	"time"
@@ -337,13 +338,15 @@ func shareOf(p *model.Page, rects []model.Rect) string {
 	return "less than 1%"
 }
 
+const areaStep = 16.0 // CSS pixels, a multiple of the tiles of the capture
+
 // wholeTexts returns areas of a page, each widened to the texts it
 // touches: only some digits of a clock change between two captures, and all of
 // them differ between two pages.
 func wholeTexts(p *model.Page, areas []model.Rect) []model.Rect {
 	out := make([]model.Rect, 0, len(areas))
 	for _, u := range areas {
-		grown := u
+		grown, text := u, false
 		for i := range p.Nodes {
 			n := &p.Nodes[i]
 			if n.Kind != model.KindText || !n.Visible {
@@ -355,9 +358,16 @@ func wholeTexts(p *model.Page, areas []model.Rect) []model.Rect {
 			}
 			for _, r := range lines { // a moving line does not hide a whole paragraph
 				if r.X < u.X+u.W && u.X < r.X+r.W && r.Y < u.Y+u.H && u.Y < r.Y+r.H {
-					grown = union(grown, r)
+					grown, text = union(grown, r), true
 				}
 			}
+		}
+		if text {
+			// Which tiles changed depends on the letters of the moment: a whole
+			// number of them gives the same area on every visit.
+			x, y := math.Floor(grown.X/areaStep)*areaStep, math.Floor(grown.Y/areaStep)*areaStep
+			right, bottom := math.Ceil((grown.X+grown.W)/areaStep)*areaStep, math.Ceil((grown.Y+grown.H)/areaStep)*areaStep
+			grown = model.Rect{X: x, Y: y, W: min(right, max(p.Width, grown.X+grown.W)) - x, H: min(bottom, max(p.Height, grown.Y+grown.H)) - y}
 		}
 		out = append(out, grown)
 	}

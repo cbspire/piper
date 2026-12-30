@@ -712,7 +712,7 @@ func TestUnstableAreasCoverWholeTexts(t *testing.T) {
 	p.Nodes = append(p.Nodes,
 		model.Node{Kind: model.KindText, Visible: true, Rect: model.Rect{X: 10, Y: 10, W: 60, H: 50}, LineRects: []model.Rect{{X: 10, Y: 14, W: 60, H: 20}, {X: 10, Y: 40, W: 60, H: 20}}},
 		model.Node{Kind: model.KindText, Visible: true, Rect: model.Rect{X: 100, Y: 14, W: 60, H: 20}})
-	if got := wholeTexts(p, p.Unstable); len(got) != 1 || got[0] != (model.Rect{X: 10, Y: 14, W: 60, H: 20}) {
+	if got := wholeTexts(p, p.Unstable); len(got) != 1 || got[0] != (model.Rect{X: 0, Y: 0, W: 80, H: 48}) {
 		t.Errorf("got %v", got)
 	}
 }

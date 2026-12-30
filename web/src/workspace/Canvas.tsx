@@ -15,7 +15,7 @@ import {
 } from 'react'
 import { artifactUrl } from '../api/client'
 import type { ArtifactName, Finding, Rect, Report } from '../api/types'
-import { cx } from '../components/ui'
+import { cn } from '../lib/cn'
 import { rectToAxis, slicesOf, type SideName, type Slice } from '../lib/bands'
 import { px } from '../lib/format'
 import { prefersReducedMotion, useEvent } from '../lib/hooks'
@@ -230,7 +230,7 @@ export function Canvas({ ref, report, geometry, view, zoom, boxes, ...marks }: P
         ignored.map((r, i) => (
           <div
             key={i}
-            className="placed border border-dashed border-control bg-surface/70"
+            className="placed border border-dashed border-field bg-well/70"
             style={at(r)}
             title="Ignored area"
           />
@@ -248,21 +248,19 @@ export function Canvas({ ref, report, geometry, view, zoom, boxes, ...marks }: P
   }
 
   return (
-    <div ref={root} className="flex h-full min-h-0 flex-col bg-surface">
-      <div
-        className={cx('grid min-h-7 shrink-0 items-center border-b bg-bg text-sm', split && 'grid-cols-2')}
-      >
+    <div ref={root} className="flex h-full min-h-0 flex-col overflow-clip rounded-lg bg-well">
+      <div className={cn('grid min-h-8 shrink-0 items-center text-sm', split && 'grid-cols-2')}>
         {split ? (
           SIDES.map((side) => (
-            <p key={side} className="truncate px-2 not-first:border-l">
+            <p key={side} className="truncate px-3">
               <span className="font-medium">{LABEL[side]}</span>{' '}
-              <span className="font-mono text-muted">
+              <span className="text-muted">
                 {px(geometry[side].w)} × {px(geometry[side].h)}
               </span>
             </p>
           ))
         ) : view === 'overlay' ? (
-          <label className="flex items-center gap-2 px-2">
+          <label className="flex items-center gap-2 px-3">
             <span>Reference</span>
             <input
               type="range"
@@ -275,15 +273,15 @@ export function Canvas({ ref, report, geometry, view, zoom, boxes, ...marks }: P
               className="w-40"
             />
             <span>Target</span>
-            <output className="w-9 text-right font-mono text-muted">{opacity}%</output>
+            <output className="w-9 text-right text-muted">{opacity}%</output>
           </label>
         ) : view === 'slider' ? (
-          <p className="flex justify-between px-2 font-medium">
+          <p className="flex justify-between px-3 font-medium">
             <span>Reference</span>
             <span>Target</span>
           </p>
         ) : (
-          <p className="px-2">
+          <p className="px-3 py-1">
             {view === 'diff' ? 'Reference, changed pixels in red.' : 'Reference, density of the changes.'}
             {slices.reference.some((s) => s.source < 0) &&
               ' Strips that exist only in the target are not shown.'}
@@ -291,7 +289,7 @@ export function Canvas({ ref, report, geometry, view, zoom, boxes, ...marks }: P
         )}
       </div>
 
-      <div className={cx('relative grid min-h-0 flex-1 grid-rows-[minmax(0,1fr)]', split && 'grid-cols-2')}>
+      <div className={cn('relative grid min-h-0 flex-1 grid-rows-[minmax(0,1fr)]', split && 'grid-cols-2')}>
         {split ? (
           SIDES.map((side) => (
             <Pane key={side} ref={side === 'reference' ? first : second} label={LABEL[side]} stage={stage}>
@@ -345,7 +343,7 @@ function Pane({
       role="region"
       aria-label={`${label} canvas`}
       tabIndex={0}
-      className="relative isolate min-w-0 overflow-auto overscroll-contain not-first:border-l focus-visible:-outline-offset-2"
+      className="relative isolate min-w-0 overflow-auto overscroll-contain not-first:border-l-2 not-first:border-bg focus-visible:-outline-offset-2"
     >
       <div className="stage" style={stage}>
         {children}
@@ -377,10 +375,10 @@ const Layer = memo(function Layer({
       gap && (
         <div
           key={i}
-          className="placed overflow-clip border-y border-dashed border-control bg-surface"
+          className="placed overflow-clip bg-well gap-strip"
           style={at({ x: 0, y: s.y, w: width, h: s.h })}
         >
-          {s.h >= 60 && <span className="inline-block px-2 py-1 text-sm text-muted">{gap}</span>}
+          {s.h >= 60 && <span className="inline-block px-3 py-2 text-sm text-muted">{gap}</span>}
         </div>
       )
     ) : (
@@ -482,31 +480,15 @@ const Marks = memo(function Marks({
   return (
     <>
       {outlined.map((r, i) => (
-        <div
-          key={i}
-          className="placed pointer-events-none border-2 border-dashed border-mark outline outline-white/75"
-          style={at(r)}
-        />
+        <div key={i} className="placed mark-dashed pointer-events-none" style={at(r)} />
       ))}
       {regions.map((p, i) => {
         const r = pick(p)
         return (
-          r && (
-            <div
-              key={`r${i}`}
-              data-region
-              className="placed pointer-events-none border border-mark outline outline-white/75"
-              style={at(r)}
-            />
-          )
+          r && <div key={`r${i}`} data-region className="placed mark pointer-events-none" style={at(r)} />
         )
       })}
-      {missing && (
-        <div
-          className="placed pointer-events-none border border-dashed border-mark outline outline-white/75"
-          style={at(missing)}
-        />
-      )}
+      {missing && <div className="placed mark-dashed pointer-events-none" style={at(missing)} />}
       {items.map(({ f, rect }) => (
         <button
           key={f.id}
@@ -568,7 +550,7 @@ function SliderHandle({
   const percent = Math.round(value * 100)
   return (
     <div ref={ref} className="pointer-events-none absolute inset-y-0 left-0 z-10 w-0">
-      <div className="absolute inset-y-0 -left-px w-0.5 bg-mark outline outline-white/75" />
+      <div className="absolute inset-y-0 -left-px w-0.5 bg-mark outline outline-white/80" />
       <div
         role="slider"
         tabIndex={0}
@@ -587,7 +569,7 @@ function SliderHandle({
         onPointerMove={drag}
         className="group pointer-events-auto absolute inset-y-0 -left-3 w-6 cursor-ew-resize touch-none outline-none"
       >
-        <span className="absolute top-1/2 left-1/2 flex h-10 w-5 -translate-1/2 items-center justify-center gap-0.5 bg-mark outline outline-white/75 group-focus-visible:outline-3 group-focus-visible:outline-white">
+        <span className="absolute top-1/2 left-1/2 flex h-10 w-5 -translate-1/2 items-center justify-center gap-0.5 rounded-sm bg-mark outline outline-white/80 group-focus-visible:outline-3 group-focus-visible:outline-white">
           <span className="h-4 w-px bg-white" />
           <span className="h-4 w-px bg-white" />
         </span>

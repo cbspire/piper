@@ -1,28 +1,50 @@
 import {
-  ChevronDown,
   ChevronLeft,
   ChevronRight,
+  CircleQuestionMark,
+  Command,
   Download,
+  Ellipsis,
   FlaskConical,
+  Maximize,
+  Minimize,
   Minus,
+  PanelLeft,
+  PanelRight,
   Pencil,
   Plus,
   RotateCw,
-  Square,
-  SquareDashed,
-  SquareDot,
+  Rows3,
+  SunMoon,
 } from 'lucide-react'
-import { useEffect, useId, useRef, useState } from 'react'
-import { artifactUrl, exportUrl } from '../api/client'
-import type { ArtifactName, ComparisonRecord } from '../api/types'
-import { Button, cx, IconButton, Select } from '../components/ui'
-import { viewportName } from '../lib/format'
+import { useEffect, useState } from 'react'
+import type { ComparisonRecord } from '../api/types'
+import { ThemeItems, Wordmark } from '../components/Header'
+import { IconButton } from '../components/marks'
+import { MOD } from '../components/Palette'
+import { Button } from '../components/ui/button'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuSeparator,
+  DropdownMenuShortcut,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
+  DropdownMenuTrigger,
+} from '../components/ui/dropdown-menu'
+import { NativeSelect } from '../components/ui/field'
+import { Segmented } from '../components/ui/toggle-group'
+import { cn } from '../lib/cn'
+import { shortUrl, viewportName, viewportSize } from '../lib/format'
 import { navigate } from '../lib/router'
+import { BOX_ICON, imageFiles, reportFiles } from './actions'
 import { VIEWS, type ViewMode } from './geometry'
-import { BOX_LABEL, type BoxMode } from './labels'
+import { BOX_MODES, BOX_NAME, type BoxMode } from './labels'
 import { useZoomLabel, type ZoomStore } from './zoomStore'
-
-const BOX_ICON = { all: Square, selected: SquareDot, none: SquareDashed }
 
 interface Props {
   record: ComparisonRecord
@@ -35,7 +57,7 @@ interface Props {
   total: number
   onStep: (direction: 1 | -1) => void
   boxes: BoxMode
-  onBoxes: () => void
+  onBoxes: (mode: BoxMode) => void
   onRerun: () => void
   /** Whether any finding has a fix to try. */
   verifiable: boolean
@@ -44,53 +66,95 @@ interface Props {
   onCancelVerify: () => void
   onEdit: () => void
   busy: boolean
+  /** Absent on a small screen, where the panels are tabs. */
+  panels?: {
+    list: boolean
+    onList: () => void
+    inspector: boolean
+    onInspector: () => void
+    /** Something is selected, so there is an inspector. */
+    inspectable: boolean
+    focus: boolean
+    onFocus: () => void
+  }
+  onRaw: () => void
+  onPalette: () => void
+  onHelp: () => void
 }
 
-const Divider = ({ className }: { className?: string }) => (
-  <span aria-hidden className={cx('mx-1 h-4 w-px shrink-0 bg-line', className)} />
-)
-
 export function Toolbar(props: Props) {
-  const { record, group, view, onView, zoom, position, total, onStep, boxes } = props
+  const { record, group, view, onView, zoom, position, total, onStep, panels } = props
   return (
-    <div
+    <header
       role="group"
       aria-label="Comparison tools"
-      className="flex h-10 shrink-0 items-center gap-0.5 overflow-x-auto border-b px-2 max-sm:h-auto max-sm:flex-wrap max-sm:gap-y-1 max-sm:py-1"
+      className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 px-2 max-sm:gap-x-1 py-2 sm:h-12 sm:flex-nowrap sm:py-0"
     >
-      <div role="group" aria-label="View" className="flex max-xl:hidden">
-        {VIEWS.map((v, i) => (
-          <button
-            key={v.value}
-            type="button"
-            aria-pressed={view === v.value}
-            title={`${v.label} (${i + 1})`}
-            onClick={() => onView(v.value)}
-            className={cx(
-              'relative -ml-px h-7 border border-control px-2.5 whitespace-nowrap first:ml-0 focus-visible:z-10',
-              view === v.value ? 'bg-text text-bg' : 'hover:bg-hover',
-            )}
-          >
-            {v.label}
-          </button>
-        ))}
+      <div className="flex min-w-0 flex-1 items-center gap-2 max-sm:basis-[calc(100%-3rem)]">
+        <Wordmark />
+        {panels && (
+          <IconButton
+            icon={PanelLeft}
+            label={panels.list ? 'Hide the list' : 'Show the list'}
+            hint="l"
+            onClick={panels.onList}
+            className="text-muted"
+          />
+        )}
+        <h1
+          title={`${record.reference}\n${record.target}`}
+          className="flex min-w-0 items-baseline gap-1.5 text-base font-medium"
+        >
+          <span className="truncate">{shortUrl(record.reference)}</span>
+          <span className="shrink-0 font-normal text-muted">to</span>
+          <span className="truncate">{shortUrl(record.target)}</span>
+        </h1>
       </div>
-      <Select
+
+      {group.length > 1 ? (
+        <nav
+          aria-label="Viewports"
+          className="flex shrink-0 overflow-x-auto rounded-md bg-fill p-0.5 max-sm:order-3"
+        >
+          {group.map((r) => (
+            <button
+              key={r.id}
+              type="button"
+              aria-current={r.id === record.id ? 'page' : undefined}
+              title={viewportSize(r.viewport)}
+              onClick={() => navigate(`/c/${encodeURIComponent(r.id)}?view=${view}`)}
+              className="h-6 rounded-sm px-2.5 font-medium whitespace-nowrap text-muted hover:text-text aria-[current]:bg-raised aria-[current]:text-text aria-[current]:shadow-key"
+            >
+              {viewportName(r.viewport)}
+              {r.status !== 'done' && <span className="ml-1 font-normal">{r.status}</span>}
+            </button>
+          ))}
+        </nav>
+      ) : null}
+
+      <Segmented
+        label="View"
+        className="shrink-0 max-xl:hidden"
+        value={view}
+        onChange={onView}
+        options={VIEWS.map((v, i) => ({ ...v, title: `${v.label} (${i + 1})` }))}
+      />
+      <NativeSelect
         aria-label="View"
         value={view}
         onChange={(e) => onView(e.target.value as ViewMode)}
-        className="w-28! shrink-0 xl:hidden"
+        className="w-32 shrink-0 max-sm:order-4 max-sm:mr-auto max-sm:w-27 xl:hidden [&>select]:h-7"
       >
         {VIEWS.map((v) => (
           <option key={v.value} value={v.value}>
             {v.label}
           </option>
         ))}
-      </Select>
-      <Divider />
+      </NativeSelect>
+
       <Zoom store={zoom} />
-      <Divider className="max-sm:hidden" />
-      <div className="flex items-center">
+
+      <div role="group" aria-label="Differences" className="flex shrink-0 items-center max-sm:order-5">
         <IconButton
           icon={ChevronLeft}
           label="Previous difference"
@@ -98,8 +162,8 @@ export function Toolbar(props: Props) {
           disabled={!total}
           onClick={() => onStep(-1)}
         />
-        <span className="min-w-14 text-center font-mono text-sm whitespace-nowrap">
-          {position || '–'} / {total}
+        <span className="min-w-13 text-center max-sm:min-w-11 whitespace-nowrap text-muted">
+          {position > 0 ? <span className="text-text">{position}</span> : '–'} / {total}
         </span>
         <IconButton
           icon={ChevronRight}
@@ -108,67 +172,152 @@ export function Toolbar(props: Props) {
           disabled={!total}
           onClick={() => onStep(1)}
         />
-        <IconButton
-          icon={BOX_ICON[boxes]}
-          label={BOX_LABEL[boxes]}
-          hint="b"
-          onClick={props.onBoxes}
-          className={cx(boxes !== 'none' && 'bg-hover')}
-        />
       </div>
-      {group.length > 1 && (
-        <>
-          <Divider className="max-sm:hidden" />
-          <nav aria-label="Viewports" className="flex">
-            {group.map((r) => (
-              <button
-                key={r.id}
-                type="button"
-                aria-current={r.id === record.id ? 'page' : undefined}
-                onClick={() => navigate(`/c/${encodeURIComponent(r.id)}?view=${view}`)}
-                className={cx(
-                  'relative h-7 px-2 whitespace-nowrap',
-                  r.id === record.id
-                    ? 'font-medium after:absolute after:inset-x-2 after:bottom-0 after:h-0.5 after:bg-accent'
-                    : 'text-muted hover:bg-hover',
-                )}
+
+      {(props.verifying || (props.verifiable && panels)) && (
+        <div className="flex shrink-0 max-sm:order-7">
+          {props.verifying ? (
+            <span className="flex h-7 items-center gap-2 rounded-md bg-fill pr-0.5 pl-2.5 whitespace-nowrap">
+              <Elapsed />
+              <Button
+                variant="ghost"
+                size="sm"
+                disabled={props.busy}
+                onClick={props.onCancelVerify}
+                aria-label="Cancel the verification"
               >
-                {viewportName(r.viewport)}
-                {r.status !== 'done' && <span className="ml-1 text-sm text-muted">{r.status}</span>}
-              </button>
-            ))}
-          </nav>
-        </>
+                Cancel
+              </Button>
+            </span>
+          ) : (
+            <Button
+              disabled={props.busy}
+              onClick={props.onVerify}
+              title="Try the proposed CSS on a temporary copy of the target and count the changed pixels"
+            >
+              <FlaskConical size={14} strokeWidth={1.75} aria-hidden />
+              Verify fixes
+            </Button>
+          )}
+        </div>
       )}
-      <span className="flex-1" />
-      {props.verifying ? (
-        <span className="flex items-center gap-1.5 whitespace-nowrap">
-          <Elapsed />
-          <Button disabled={props.busy} onClick={props.onCancelVerify} aria-label="Cancel the verification">
-            Cancel
-          </Button>
-        </span>
-      ) : (
-        props.verifiable && (
-          <Button
-            kind="quiet"
-            disabled={props.busy}
-            onClick={props.onVerify}
-            title="Try the proposed CSS on the target and count the changed pixels"
-            className="max-sm:px-1.5!"
+
+      <div className="flex shrink-0 items-center gap-0.5 max-sm:order-2 max-sm:ml-auto">
+        <More {...props} />
+        {panels && (
+          <IconButton
+            icon={PanelRight}
+            label={panels.inspector ? 'Hide the inspector' : 'Show the inspector'}
+            hint="i"
+            disabled={!panels.inspectable}
+            onClick={panels.onInspector}
+            className="text-muted"
+          />
+        )}
+      </div>
+    </header>
+  )
+}
+
+function More(props: Props) {
+  const { record, boxes, panels } = props
+  const BoxIcon = BOX_ICON[boxes]
+  const icon = { size: 15, strokeWidth: 1.75, 'aria-hidden': true } as const
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button variant="ghost" size="icon" aria-label="More" title="More">
+          <Ellipsis {...icon} />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-60">
+        <DropdownMenuSub>
+          <DropdownMenuSubTrigger>
+            <BoxIcon {...icon} />
+            Boxes
+            <span className="ml-auto text-sm text-muted">{BOX_NAME[boxes]}</span>
+          </DropdownMenuSubTrigger>
+          <DropdownMenuSubContent>
+            <DropdownMenuRadioGroup value={boxes} onValueChange={(v) => props.onBoxes(v as BoxMode)}>
+              {BOX_MODES.map((mode) => (
+                <DropdownMenuRadioItem key={mode} value={mode}>
+                  {BOX_NAME[mode]}
+                </DropdownMenuRadioItem>
+              ))}
+            </DropdownMenuRadioGroup>
+          </DropdownMenuSubContent>
+        </DropdownMenuSub>
+        <DropdownMenuItem onSelect={props.onRaw}>
+          <Rows3 {...icon} />
+          Raw pixel data
+        </DropdownMenuItem>
+        {panels && (
+          <DropdownMenuItem onSelect={panels.onFocus}>
+            {panels.focus ? <Minimize {...icon} /> : <Maximize {...icon} />}
+            {panels.focus ? 'Leave focus mode' : 'Focus on the pages'}
+            <DropdownMenuShortcut>.</DropdownMenuShortcut>
+          </DropdownMenuItem>
+        )}
+        <DropdownMenuSeparator />
+        {!panels && (
+          <DropdownMenuItem
+            onSelect={props.onVerify}
+            disabled={props.busy || props.verifying || !props.verifiable}
           >
-            <FlaskConical size={14} strokeWidth={1.75} aria-hidden />
-            <span className="max-sm:sr-only">Verify fixes</span>
-          </Button>
-        )
-      )}
-      <IconButton icon={Pencil} label="Edit and run again" onClick={props.onEdit} />
-      <Button kind="quiet" onClick={props.onRerun} disabled={props.busy} className="max-sm:px-1.5!">
-        <RotateCw size={14} strokeWidth={1.75} aria-hidden />
-        <span className="max-sm:sr-only">Rerun</span>
-      </Button>
-      <Export id={record.id} />
-    </div>
+            <FlaskConical {...icon} />
+            Verify fixes
+          </DropdownMenuItem>
+        )}
+        <DropdownMenuItem onSelect={props.onRerun} disabled={props.busy}>
+          <RotateCw {...icon} />
+          Run again
+        </DropdownMenuItem>
+        <DropdownMenuItem onSelect={props.onEdit}>
+          <Pencil {...icon} />
+          Edit and run again
+        </DropdownMenuItem>
+        <DropdownMenuSub>
+          <DropdownMenuSubTrigger>
+            <Download {...icon} />
+            Export
+          </DropdownMenuSubTrigger>
+          <DropdownMenuSubContent>
+            {[reportFiles(record.id), imageFiles(record.id)].map((files, i) => (
+              <div key={i} role="group" aria-label={i ? 'Images' : 'Reports'}>
+                {i > 0 && <DropdownMenuSeparator />}
+                {files.map((f) => (
+                  <DropdownMenuItem key={f.label} asChild>
+                    <a href={f.url} download={f.name || true}>
+                      {f.label}
+                    </a>
+                  </DropdownMenuItem>
+                ))}
+              </div>
+            ))}
+          </DropdownMenuSubContent>
+        </DropdownMenuSub>
+        <DropdownMenuSeparator />
+        <DropdownMenuSub>
+          <DropdownMenuSubTrigger>
+            <SunMoon {...icon} />
+            Theme
+          </DropdownMenuSubTrigger>
+          <DropdownMenuSubContent className="min-w-36">
+            <ThemeItems />
+          </DropdownMenuSubContent>
+        </DropdownMenuSub>
+        <DropdownMenuItem onSelect={props.onPalette}>
+          <Command {...icon} />
+          Commands
+          <DropdownMenuShortcut>{MOD}K</DropdownMenuShortcut>
+        </DropdownMenuItem>
+        <DropdownMenuItem onSelect={props.onHelp}>
+          <CircleQuestionMark {...icon} />
+          Keyboard shortcuts
+          <DropdownMenuShortcut>?</DropdownMenuShortcut>
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
   )
 }
 
@@ -180,95 +329,38 @@ function Elapsed() {
     return () => window.clearInterval(timer)
   }, [])
   return (
-    <span className="flex items-center gap-1.5">
-      <span aria-hidden className="running size-1.5 bg-accent" />
-      Verifying fixes <span className="min-w-9 font-mono text-sm text-muted">{seconds} s</span>
-    </span>
+    <>
+      <span aria-hidden className="running size-1.5 bg-brand" />
+      Verifying fixes
+      <span className="min-w-7 text-right text-muted">{seconds} s</span>
+    </>
   )
 }
 
 function Zoom({ store }: { store: ZoomStore }) {
   const { percent, fit } = useZoomLabel(store)
   return (
-    <div role="group" aria-label="Zoom" className="flex items-center">
+    <div role="group" aria-label="Zoom" className="flex shrink-0 items-center max-sm:order-6">
       <IconButton icon={Minus} label="Zoom out" hint="-" onClick={() => store.step(-1)} />
-      <button
-        type="button"
-        title="Zoom to 100% (0)"
-        aria-label={`Zoom ${percent}. Set to 100%`}
-        onClick={() => store.to(1)}
-        className="h-7 w-12 text-center font-mono text-sm hover:bg-hover"
+      <Button
+        variant="ghost"
+        title={percent === '100%' ? 'Fit to width (f)' : 'Zoom to 100% (0)'}
+        aria-label={`Zoom ${percent}. ${percent === '100%' ? 'Fit to width' : 'Set to 100%'}`}
+        onClick={() => (percent === '100%' ? store.toFit() : store.to(1))}
+        className="w-11 px-0 font-normal"
       >
         {percent}
-      </button>
+      </Button>
       <IconButton icon={Plus} label="Zoom in" hint="+" onClick={() => store.step(1)} />
       <Button
-        kind="quiet"
+        variant="ghost"
         aria-pressed={fit}
         title="Fit to width (f)"
         onClick={() => store.toFit()}
-        className={cx('px-2!', fit && 'bg-hover')}
+        className={cn('px-2 max-sm:hidden', fit ? 'bg-fill' : 'text-muted')}
       >
         Fit
       </Button>
     </div>
-  )
-}
-
-const IMAGES: [ArtifactName, string][] = [
-  ['reference.png', 'Reference PNG'],
-  ['target.png', 'Target PNG'],
-  ['diff.png', 'Difference PNG'],
-  ['heatmap.png', 'Heatmap PNG'],
-  ['mask.png', 'Mask PNG'],
-]
-
-function Export({ id }: { id: string }) {
-  const menu = useRef<HTMLDivElement>(null)
-  const trigger = useRef<HTMLButtonElement>(null)
-  const menuId = useId()
-  const row = 'block px-3 py-1 hover:bg-hover focus-visible:-outline-offset-2'
-  const close = () => menu.current?.hidePopover()
-  /** Browsers without anchor positioning would centre the popover. */
-  const place = () => {
-    if (!menu.current || !trigger.current || CSS.supports('position-area: block-end')) return
-    const box = trigger.current.getBoundingClientRect()
-    menu.current.style.top = `${box.bottom + scrollY}px`
-    menu.current.style.right = `${document.documentElement.clientWidth - box.right}px`
-  }
-  return (
-    <>
-      <Button ref={trigger} popoverTarget={menuId} className="ml-1 max-sm:ml-0 max-sm:px-1.5!">
-        <Download size={14} strokeWidth={1.75} aria-hidden />
-        <span className="max-sm:sr-only">Export</span>
-        <ChevronDown size={12} aria-hidden className="max-sm:hidden" />
-      </Button>
-      <div ref={menu} id={menuId} popover="auto" className="menu w-48 py-1" onToggle={place}>
-        <ul onClick={close}>
-          <li>
-            <a className={row} href={exportUrl(id, 'json')} download>
-              Report JSON
-            </a>
-          </li>
-          <li>
-            <a className={row} href={exportUrl(id, 'html')} download>
-              Report HTML
-            </a>
-          </li>
-          <li className="mb-1 border-b pb-1">
-            <a className={row} href={exportUrl(id, 'markdown')} download>
-              Report Markdown
-            </a>
-          </li>
-          {IMAGES.map(([name, label]) => (
-            <li key={name}>
-              <a className={row} href={artifactUrl(id, name)} download={name}>
-                {label}
-              </a>
-            </li>
-          ))}
-        </ul>
-      </div>
-    </>
   )
 }

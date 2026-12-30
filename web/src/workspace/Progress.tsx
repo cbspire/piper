@@ -2,7 +2,9 @@ import { Check } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { api } from '../api/client'
 import type { ComparisonRecord } from '../api/types'
-import { Button, cx, Notice } from '../components/ui'
+import { Alert } from '../components/ui/alert'
+import { Button } from '../components/ui/button'
+import { cn } from '../lib/cn'
 import { formatDuration, viewportSize } from '../lib/format'
 
 const STAGES = [
@@ -20,13 +22,13 @@ export const stageLabel = (record: ComparisonRecord) => {
 
 function Urls({ record }: { record: ComparisonRecord }) {
   return (
-    <dl className="mb-5 grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-sm">
+    <dl className="mb-8 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
       <dt className="text-muted">Reference</dt>
-      <dd className="font-mono wrap-anywhere">{record.reference}</dd>
+      <dd className="wrap-anywhere">{record.reference}</dd>
       <dt className="text-muted">Target</dt>
-      <dd className="font-mono wrap-anywhere">{record.target}</dd>
+      <dd className="wrap-anywhere">{record.target}</dd>
       <dt className="text-muted">Viewport</dt>
-      <dd className="font-mono">{viewportSize(record.viewport)}</dd>
+      <dd>{viewportSize(record.viewport)}</dd>
     </dl>
   )
 }
@@ -60,18 +62,21 @@ export function Progress({
   const elapsed = Math.floor(Math.max(0, now - Date.parse(record.createdAt)) / 1000)
 
   return (
-    <main className="mx-auto w-full max-w-xl px-4 pt-[12vh]">
-      <h1 className="mb-3 text-lg font-semibold">Comparing</h1>
+    <main className="mx-auto w-full max-w-xl px-4 pt-[14vh]">
+      <h1 className="mb-4 text-xl font-semibold">Comparing</h1>
       <Urls record={record} />
       <p aria-live="polite" className="sr-only">
         {label}
       </p>
-      <ol className="border-t">
+      <ol className="space-y-1">
         {STAGES.map(([key, text], i) => (
           <li
             key={key}
             aria-current={i === current ? 'step' : undefined}
-            className={cx('flex h-8 items-center gap-2.5 border-b', i !== current && 'text-muted')}
+            className={cn(
+              'flex h-9 items-center gap-3 rounded-md px-3',
+              i === current ? 'bg-fill font-medium' : 'text-muted',
+            )}
           >
             <span className="flex w-4 justify-center">
               {i < current ? (
@@ -79,29 +84,26 @@ export function Progress({
               ) : (
                 <span
                   aria-hidden
-                  className={cx(
-                    'size-1.5 border',
-                    i === current ? 'running border-accent bg-accent' : 'border-muted',
-                  )}
+                  className={cn(i === current ? 'running size-2 bg-brand' : 'size-1.5 rounded-full bg-field')}
                 />
               )}
             </span>
             {text}
             {i === current && (
-              <span className="ml-auto font-mono text-sm text-muted">
+              <span className="ml-auto font-normal text-muted">
                 {elapsed < 60 ? `${elapsed} s` : formatDuration(elapsed * 1000)}
               </span>
             )}
           </li>
         ))}
-        {current < 0 && <li className="flex h-8 items-center border-b">{label}</li>}
+        {current < 0 && <li className="flex h-9 items-center px-3">{label}</li>}
       </ol>
       {error && (
-        <div className="mt-3">
-          <Notice role="alert">{error}</Notice>
+        <div className="mt-4">
+          <Alert role="alert">{error}</Alert>
         </div>
       )}
-      <Button onClick={() => void cancel()} disabled={busy} className="mt-4 h-8!">
+      <Button onClick={() => void cancel()} disabled={busy} size="lg" className="mt-6">
         {busy ? 'Cancelling…' : 'Cancel'}
       </Button>
     </main>
@@ -119,24 +121,24 @@ export function Stopped({
 }) {
   const failed = record.status === 'failed'
   return (
-    <main className="mx-auto w-full max-w-xl px-4 pt-[12vh]">
-      <h1 className="mb-3 text-lg font-semibold">{failed ? 'Comparison failed' : 'Comparison cancelled'}</h1>
+    <main className="mx-auto w-full max-w-xl px-4 pt-[14vh]">
+      <h1 className="mb-4 text-xl font-semibold">{failed ? 'Comparison failed' : 'Comparison cancelled'}</h1>
       <Urls record={record} />
       {failed && (
-        <div role="alert" className="border border-accent bg-surface p-3">
-          {record.stage && <p className="mb-1 text-sm text-muted">Stage: {stageLabel(record)}</p>}
-          <p className="font-mono text-sm break-words whitespace-pre-wrap">
+        <Alert role="alert">
+          {record.stage && <p className="mb-1 font-medium">Stopped at: {stageLabel(record)}</p>}
+          <p className="font-mono text-sm whitespace-pre-wrap">
             {record.error || 'The server gave no reason.'}
           </p>
-        </div>
+        </Alert>
       )}
-      <div className="mt-4 flex gap-2">
+      <div className="mt-6 flex gap-2">
         {onRerun && (
-          <Button kind="primary" onClick={onRerun} className="h-8!">
+          <Button variant="default" size="lg" onClick={onRerun}>
             Run again
           </Button>
         )}
-        <Button onClick={onEdit} className="h-8!">
+        <Button size="lg" onClick={onEdit}>
           Edit and run again
         </Button>
       </div>

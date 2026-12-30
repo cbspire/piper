@@ -1,66 +1,96 @@
-import { CircleQuestionMark, Monitor, Moon, Sun } from 'lucide-react'
-import type { MouseEvent, ReactNode } from 'react'
+import { CircleQuestionMark, Command, Monitor, Moon, Sun, SunMoon } from 'lucide-react'
+import { useState, type MouseEvent } from 'react'
 import { navigate } from '../lib/router'
 import { setTheme, useTheme, type Theme } from '../lib/theme'
-import { cx, IconButton } from './ui'
+import { IconButton } from './marks'
+import { MOD, Palette, type Action } from './Palette'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuTrigger,
+} from './ui/dropdown-menu'
+import { Button } from './ui/button'
 
-const THEMES: { value: Theme; label: string; icon: typeof Sun }[] = [
-  { value: 'system', label: 'System theme', icon: Monitor },
-  { value: 'light', label: 'Light theme', icon: Sun },
-  { value: 'dark', label: 'Dark theme', icon: Moon },
+export const THEMES: { value: Theme; label: string; icon: typeof Sun }[] = [
+  { value: 'system', label: 'System', icon: Monitor },
+  { value: 'light', label: 'Light', icon: Sun },
+  { value: 'dark', label: 'Dark', icon: Moon },
 ]
 
-export function Header({ children, onHelp }: { children?: ReactNode; onHelp: () => void }) {
-  const theme = useTheme()
+export const themeActions = (): Action[] =>
+  THEMES.map(({ value, label, icon }) => ({
+    id: `theme-${value}`,
+    group: 'Theme',
+    label: `${label} theme`,
+    icon,
+    run: () => setTheme(value),
+  }))
+
+export function ThemeItems() {
+  return (
+    <DropdownMenuRadioGroup value={useTheme()} onValueChange={(value) => setTheme(value as Theme)}>
+      {THEMES.map(({ value, label, icon: Icon }) => (
+        <DropdownMenuRadioItem key={value} value={value}>
+          <Icon size={14} strokeWidth={1.75} aria-hidden />
+          {label}
+        </DropdownMenuRadioItem>
+      ))}
+    </DropdownMenuRadioGroup>
+  )
+}
+
+export function Wordmark() {
   const home = (event: MouseEvent) => {
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return
     event.preventDefault()
     navigate('/')
   }
   return (
-    <header className="flex h-11 shrink-0 items-center gap-4 border-b px-3">
-      <a
-        href="/"
-        onClick={home}
-        aria-label="Piper, new comparison"
-        className="flex items-baseline text-lg font-semibold"
-      >
-        Piper
-        <span aria-hidden className="ml-0.5 size-1.5 bg-accent" />
-      </a>
-      <div className="min-w-0 flex-1">{children}</div>
-      <div className="flex items-center">
-        <fieldset className="flex">
-          <legend className="sr-only">Theme</legend>
-          {THEMES.map(({ value, label, icon: Icon }) => (
-            <label
-              key={value}
-              title={label}
-              className={cx(
-                'flex size-7 cursor-pointer items-center justify-center has-focus-visible:outline-2 has-focus-visible:outline-accent',
-                theme === value ? 'bg-hover' : 'text-muted hover:bg-hover',
-              )}
-            >
-              <input
-                type="radio"
-                name="theme"
-                className="sr-only"
-                aria-label={label}
-                checked={theme === value}
-                onChange={() => setTheme(value)}
-              />
-              <Icon size={14} strokeWidth={1.75} aria-hidden />
-            </label>
-          ))}
-        </fieldset>
-        <IconButton
-          icon={CircleQuestionMark}
-          label="Keyboard shortcuts"
-          hint="?"
-          onClick={onHelp}
-          className="ml-1"
-        />
-      </div>
+    <a
+      href="/"
+      onClick={home}
+      aria-label="Piper, new comparison"
+      className="flex shrink-0 items-baseline rounded-sm px-1 text-lg font-bold tracking-[-0.02em]"
+    >
+      Piper
+      <span aria-hidden className="ml-0.5 size-1.5 bg-brand" />
+    </a>
+  )
+}
+
+/** Bar of the screens without a workspace. */
+export function Header({ onHelp }: { onHelp: () => void }) {
+  const [palette, setPalette] = useState(false)
+  const actions: Action[] = [
+    ...themeActions(),
+    {
+      id: 'help',
+      group: 'Help',
+      label: 'Keyboard shortcuts',
+      icon: CircleQuestionMark,
+      keys: '?',
+      run: onHelp,
+    },
+  ]
+  return (
+    <header className="flex h-12 shrink-0 items-center gap-1 px-3">
+      <Wordmark />
+      <span className="flex-1" />
+      <IconButton icon={Command} label="Commands" hint={`${MOD}K`} onClick={() => setPalette(true)} />
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button variant="ghost" size="icon" aria-label="Theme" title="Theme">
+            <SunMoon size={15} strokeWidth={1.75} aria-hidden />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="min-w-36">
+          <ThemeItems />
+        </DropdownMenuContent>
+      </DropdownMenu>
+      <IconButton icon={CircleQuestionMark} label="Keyboard shortcuts" hint="?" onClick={onHelp} />
+      <Palette actions={actions} open={palette} onOpen={setPalette} />
     </header>
   )
 }

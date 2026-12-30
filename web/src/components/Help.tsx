@@ -1,42 +1,64 @@
-import { Dialog } from './ui'
+import { MOD } from './Palette'
+import { Dialog } from './ui/dialog'
+import { Kbd } from './ui/kbd'
 
-const KEYS: [string[], string][] = [
-  [['n', 'j'], 'Next difference'],
-  [['p', 'k'], 'Previous difference'],
-  [['1', '…', '5'], 'View: side by side, slider, overlay, difference, heatmap'],
-  [['+', '-'], 'Zoom in, zoom out'],
-  [['0'], 'Zoom to 100%'],
-  [['f'], 'Fit to width'],
-  [['Ctrl/⌘', 'wheel'], 'Zoom around the pointer'],
-  [['←', '→'], 'Move the slider, when it has the focus'],
-  [['b'], 'Boxes: all, selected only, none'],
-  [['i'], 'Show or hide the inspector'],
-  [['/'], 'Search differences'],
-  [['Esc'], 'Leave the search, then clear the selection'],
-  [['?'], 'This list'],
+const KEYS: [string, [string[], string][]][] = [
+  [
+    'Differences',
+    [
+      [['n', 'j'], 'Next'],
+      [['p', 'k'], 'Previous'],
+      [['↑', '↓'], 'Move in the list, Enter selects'],
+      [['/'], 'Search'],
+      [['Esc'], 'Leave the search, then clear the selection'],
+    ],
+  ],
+  [
+    'Page',
+    [
+      [['1', '…', '5'], 'Side by side, slider, overlay, difference, heatmap'],
+      [['+', '-'], 'Zoom in, zoom out'],
+      [['0'], 'Zoom to 100%'],
+      [['f'], 'Fit to width'],
+      [[`${MOD}wheel`], 'Zoom around the pointer'],
+      [['←', '→'], 'Move the slider, when it has the focus'],
+      [['b'], 'Boxes: all, selected only, none'],
+    ],
+  ],
+  [
+    'Window',
+    [
+      [['l'], 'Show or hide the list'],
+      [['i'], 'Show or hide the inspector'],
+      [['.'], 'Focus on the pages'],
+      [[`${MOD}K`], 'All commands'],
+      [['?'], 'This list'],
+    ],
+  ],
 ]
 
-export function Help({ onClose }: { onClose: () => void }) {
+export default function Help({ onClose }: { onClose: () => void }) {
   return (
     <Dialog title="Keyboard shortcuts" onClose={onClose}>
-      <dl className="grid grid-cols-[auto_1fr] items-baseline gap-x-5 gap-y-1.5">
-        {KEYS.map(([keys, action]) => (
-          <div key={action} className="contents">
-            <dt className="flex gap-1">
-              {keys.map((k) =>
-                k === '…' ? (
-                  <span key={k}>…</span>
-                ) : (
-                  <kbd key={k} className="min-w-5 border border-control px-1 text-center font-mono text-sm">
-                    {k}
-                  </kbd>
-                ),
-              )}
-            </dt>
-            <dd>{action}</dd>
-          </div>
+      <div className="space-y-5">
+        {KEYS.map(([group, keys]) => (
+          <section key={group} aria-labelledby={`keys-${group}`}>
+            <h3 id={`keys-${group}`} className="mb-1.5 font-semibold">
+              {group}
+            </h3>
+            <dl className="space-y-1.5">
+              {keys.map(([names, action]) => (
+                <div key={action} className="flex items-center justify-between gap-6">
+                  <dt className="order-2 flex shrink-0 items-center gap-1">
+                    {names.map((k) => (k === '…' ? <span key={k}>…</span> : <Kbd key={k}>{k}</Kbd>))}
+                  </dt>
+                  <dd className="text-muted">{action}</dd>
+                </div>
+              ))}
+            </dl>
+          </section>
         ))}
-      </dl>
+      </div>
     </Dialog>
   )
 }

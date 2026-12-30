@@ -1,29 +1,21 @@
 import { ArrowLeftRight, ChevronRight, X } from 'lucide-react'
-import { useRef, useState, type FormEvent } from 'react'
+import { lazy, Suspense, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { api } from '../api/client'
 import type { Project } from '../api/types'
-import {
-  Button,
-  Checkbox,
-  cx,
-  DeleteButton,
-  Dialog,
-  IconButton,
-  Notice,
-  Select,
-  TextArea,
-  TextField,
-} from '../components/ui'
+import { DeleteButton, IconButton } from '../components/marks'
+import { Alert } from '../components/ui/alert'
+import { Button } from '../components/ui/button'
+import { Checkbox } from '../components/ui/checkbox'
+import { CONTROL, Field, NativeSelect, TextArea, TextField } from '../components/ui/field'
 import { announce } from '../lib/announce'
+import { cn } from '../lib/cn'
 import {
-  buildOptions,
   buildRequest,
   countChanged,
   DESKTOP,
   formFrom,
   hasAdvancedError,
   MOBILE,
-  parseUrl,
   parseViewport,
   type FormErrors,
   type FormState,
@@ -31,6 +23,8 @@ import {
 import { viewportSize } from '../lib/format'
 import { navigate } from '../lib/router'
 import { rememberRequest } from '../lib/session'
+
+const SaveProject = lazy(() => import('./SaveProject'))
 
 interface Props {
   initial: FormState
@@ -99,13 +93,13 @@ export function ComparisonForm({ initial, projects, onProjects }: Props) {
 
   return (
     <form ref={element} noValidate onSubmit={(e) => void submit(e)} aria-labelledby="new-comparison">
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        <h1 id="new-comparison" className="text-lg font-semibold">
+      <div className="mb-6 flex min-h-8 flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <h1 id="new-comparison" className="text-xl font-semibold tracking-[-0.01em]">
           New comparison
         </h1>
         {projects.length > 0 && (
           <div className="flex items-center gap-2">
-            <span className={cx(!form.project && 'invisible max-sm:hidden')}>
+            {form.project && (
               <DeleteButton
                 key={form.project}
                 label="Delete this project"
@@ -120,13 +114,15 @@ export function ComparisonForm({ initial, projects, onProjects }: Props) {
                   }
                 }}
               />
-            </span>
-            <label htmlFor="project">Project</label>
-            <Select
+            )}
+            <label htmlFor="project" className="text-muted">
+              Project
+            </label>
+            <NativeSelect
               id="project"
               value={form.project}
               onChange={(e) => pickProject(e.target.value)}
-              className="w-44!"
+              className="w-48"
             >
               <option value="">None</option>
               {projects.map((p) => (
@@ -134,26 +130,26 @@ export function ComparisonForm({ initial, projects, onProjects }: Props) {
                   {p.name}
                 </option>
               ))}
-            </Select>
+            </NativeSelect>
           </div>
         )}
       </div>
 
-      <div className="grid gap-x-2 gap-y-3 md:grid-cols-[1fr_auto_1fr]">
+      <div className="grid gap-x-2 gap-y-4 md:grid-cols-[1fr_auto_1fr]">
         <TextField
           label="Reference URL"
           type="url"
           inputMode="url"
           autoComplete="url"
           spellCheck={false}
-          mono
+          large
           placeholder="https://"
           {...bind('reference')}
         />
         <IconButton
           icon={ArrowLeftRight}
           label="Swap the URLs"
-          className="mt-6 h-8! max-md:hidden"
+          className="mt-8 max-md:hidden"
           onClick={() =>
             setForm((f) => ({
               ...f,
@@ -172,7 +168,7 @@ export function ComparisonForm({ initial, projects, onProjects }: Props) {
           inputMode="url"
           autoComplete="url"
           spellCheck={false}
-          mono
+          large
           placeholder="https://"
           {...bind('target')}
         />
@@ -185,153 +181,174 @@ export function ComparisonForm({ initial, projects, onProjects }: Props) {
         onChange={() => setErrors((e) => ({ ...e, viewports: undefined }))}
       />
 
-      <div className="mt-3 border">
-        <button
-          type="button"
+      <div className="mt-6 flex flex-wrap items-center gap-2">
+        <Button
+          variant="ghost"
+          size="lg"
           aria-expanded={advanced}
           aria-controls="advanced"
           onClick={() => setAdvanced(!advanced)}
-          className="flex h-8 w-full items-center gap-1.5 px-2 hover:bg-hover focus-visible:-outline-offset-2"
+          className="-ml-2 px-2 aria-expanded:bg-transparent"
         >
-          <ChevronRight size={14} aria-hidden className={cx(advanced && 'rotate-90')} />
+          <ChevronRight
+            size={14}
+            aria-hidden
+            data-chevron
+            className={cn('text-muted', advanced && 'rotate-90')}
+          />
           Advanced options
-          {changed > 0 && <span className="text-muted">{changed} changed</span>}
-        </button>
-        <div id="advanced" hidden={!advanced} className="border-t p-3">
-          <div className="grid gap-x-4 gap-y-3 sm:grid-cols-2 lg:grid-cols-4">
-            <div>
-              <label htmlFor="scheme" className="mb-1 block font-medium">
-                Color scheme
-              </label>
-              <Select
-                id="scheme"
-                className="h-8!"
+          {changed > 0 && <span className="font-normal text-muted">{changed} changed</span>}
+        </Button>
+        <span className="flex-1" />
+        <Button size="lg" onClick={openSave}>
+          Save as project
+        </Button>
+        <Button type="submit" variant="default" size="lg" disabled={busy} className="min-w-32">
+          {busy ? 'Starting…' : 'Compare'}
+        </Button>
+      </div>
+      {failure && (
+        <div className="mt-4">
+          <Alert role="alert">{failure}</Alert>
+        </div>
+      )}
+
+      <div id="advanced" hidden={!advanced} className="mt-3 space-y-8 rounded-lg bg-fill p-4 sm:p-5">
+        <Group title="Capture">
+          <Field label="Color scheme">
+            {(control) => (
+              <NativeSelect
+                {...control}
                 value={form.colorScheme}
                 onChange={(e) => set('colorScheme', e.target.value === 'dark' ? 'dark' : 'light')}
               >
                 <option value="light">Light</option>
                 <option value="dark">Dark</option>
-              </Select>
-            </div>
-            <TextField
-              label="Color threshold"
-              inputMode="decimal"
-              mono
-              hint="0 is exact, 1 ignores everything"
-              {...bind('threshold')}
-            />
-            <div>
-              <label htmlFor="wait-until" className="mb-1 block font-medium">
-                Wait until
-              </label>
-              <Select
-                id="wait-until"
-                className="h-8!"
+              </NativeSelect>
+            )}
+          </Field>
+          <Field label="Wait until">
+            {(control) => (
+              <NativeSelect
+                {...control}
                 value={form.waitUntil}
                 onChange={(e) => set('waitUntil', e.target.value === 'load' ? 'load' : 'networkidle')}
               >
                 <option value="networkidle">Network is idle</option>
                 <option value="load">Load event</option>
-              </Select>
-            </div>
-            <TextField label="Wait for selector" mono spellCheck={false} {...bind('waitSelector')} />
-            <TextField label="Extra wait, ms" inputMode="numeric" mono {...bind('waitExtra')} />
-            <TextField label="Timeout, s" inputMode="numeric" mono {...bind('timeout')} />
-            <TextField
-              label="User agent"
-              className="lg:col-span-2"
-              mono
-              spellCheck={false}
-              {...bind('userAgent')}
-            />
-            <TextArea
-              label="Ignore selectors"
-              className="lg:col-span-2"
-              hint="One per line. Left out of the comparison."
-              {...bind('ignoreSelectors')}
-            />
-            <TextArea
-              label="Hide selectors"
-              className="lg:col-span-2"
-              hint="One per line. Hidden before the capture, e.g. a cookie banner."
-              {...bind('hideSelectors')}
-            />
-          </div>
-          <div className="mt-3 grid gap-x-4 gap-y-3 border-t pt-3 sm:grid-cols-2">
-            <TextArea
-              label="Reference headers"
-              hint="Name: value, one per line"
-              {...bind('referenceHeaders')}
-            />
-            <TextArea label="Target headers" hint="Name: value, one per line" {...bind('targetHeaders')} />
-            <TextField
-              label="Reference cookies"
-              hint="name=value; name=value"
-              mono
-              spellCheck={false}
-              autoComplete="off"
-              {...bind('referenceCookies')}
-            />
-            <TextField
-              label="Target cookies"
-              hint="name=value; name=value"
-              mono
-              spellCheck={false}
-              autoComplete="off"
-              {...bind('targetCookies')}
-            />
-            <p className="text-sm text-muted sm:col-span-2">
-              Headers and cookies go only to the origin of their page and are never saved.
-            </p>
-          </div>
-          <div className="mt-3 grid gap-x-4 gap-y-3 border-t pt-3 sm:grid-cols-2">
-            <TextArea
-              label="Allow internal hosts"
-              hint="host or host:port, one per line. Others on private networks are blocked."
-              {...bind('allowInternal')}
-            />
-            <div className="space-y-2 sm:pt-5">
-              <Checkbox
-                label="Also verify fixes"
-                checked={form.verify}
-                onChange={(e) => set('verify', e.target.checked)}
-              />
-              <Checkbox
-                label="Leave out content that changes between visits"
-                checked={form.checkStability}
-                onChange={(e) => set('checkStability', e.target.checked)}
-              />
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {failure && (
-        <div className="mt-3">
-          <Notice role="alert">{failure}</Notice>
-        </div>
-      )}
-      <div className="mt-3 flex items-center justify-end gap-2">
-        <Button onClick={openSave} className="h-8!">
-          Save as project
-        </Button>
-        <Button type="submit" kind="primary" disabled={busy} className="h-8! min-w-28">
-          {busy ? 'Starting…' : 'Compare'}
-        </Button>
+              </NativeSelect>
+            )}
+          </Field>
+          <TextField label="Extra wait, ms" inputMode="numeric" {...bind('waitExtra')} />
+          <TextField label="Timeout, s" inputMode="numeric" {...bind('timeout')} />
+          <TextField
+            label="Wait for selector"
+            className="sm:col-span-2"
+            mono
+            spellCheck={false}
+            {...bind('waitSelector')}
+          />
+          <TextField
+            label="User agent"
+            className="sm:col-span-2"
+            mono
+            spellCheck={false}
+            {...bind('userAgent')}
+          />
+        </Group>
+        <Group title="Comparison">
+          <TextField
+            label="Color threshold"
+            inputMode="decimal"
+            hint="0 is exact, 1 ignores everything"
+            {...bind('threshold')}
+          />
+          <Checkbox
+            label="Also verify fixes"
+            checked={form.verify}
+            onChange={(checked) => set('verify', checked)}
+            className="self-start sm:col-span-3 sm:mt-7"
+          />
+          <TextArea
+            label="Ignore selectors"
+            className="sm:col-span-2"
+            hint="One per line. Left out of the comparison."
+            {...bind('ignoreSelectors')}
+          />
+          <TextArea
+            label="Hide selectors"
+            className="sm:col-span-2"
+            hint="One per line. Hidden before the capture, e.g. a cookie banner."
+            {...bind('hideSelectors')}
+          />
+        </Group>
+        <Group
+          title="Access"
+          note="Headers and cookies go only to the origin of their page and are never saved."
+        >
+          <TextArea
+            label="Reference headers"
+            className="sm:col-span-2"
+            hint="Name: value, one per line"
+            {...bind('referenceHeaders')}
+          />
+          <TextArea
+            label="Target headers"
+            className="sm:col-span-2"
+            hint="Name: value, one per line"
+            {...bind('targetHeaders')}
+          />
+          <TextField
+            label="Reference cookies"
+            className="sm:col-span-2"
+            hint="name=value; name=value"
+            mono
+            spellCheck={false}
+            autoComplete="off"
+            {...bind('referenceCookies')}
+          />
+          <TextField
+            label="Target cookies"
+            className="sm:col-span-2"
+            hint="name=value; name=value"
+            mono
+            spellCheck={false}
+            autoComplete="off"
+            {...bind('targetCookies')}
+          />
+          <TextArea
+            label="Allow internal hosts"
+            className="sm:col-span-2"
+            hint="host or host:port, one per line. Others on private networks are blocked."
+            {...bind('allowInternal')}
+          />
+        </Group>
       </div>
       {saving && (
-        <SaveProject
-          form={form}
-          onClose={() => setSaving(false)}
-          onSaved={(project) => {
-            onProjects([project, ...projects.filter((p) => p.id !== project.id)])
-            set('project', project.id)
-            setSaving(false)
-            announce('Project saved.')
-          }}
-        />
+        <Suspense>
+          <SaveProject
+            form={form}
+            onClose={() => setSaving(false)}
+            onSaved={(project) => {
+              onProjects([project, ...projects.filter((p) => p.id !== project.id)])
+              set('project', project.id)
+              setSaving(false)
+              announce('Project saved.')
+            }}
+          />
+        </Suspense>
       )}
     </form>
+  )
+}
+
+function Group({ title, note, children }: { title: string; note?: string; children: ReactNode }) {
+  return (
+    <fieldset>
+      <legend className="text-lg font-semibold">{title}</legend>
+      {note && <p className="mt-0.5 text-muted">{note}</p>}
+      <div className="mt-3 grid gap-x-4 gap-y-4 sm:grid-cols-4">{children}</div>
+    </fieldset>
   )
 }
 
@@ -356,38 +373,36 @@ function Viewports({
     setText('')
     onChange()
   }
+  const toggles = [
+    ['desktop', 'Desktop', DESKTOP],
+    ['mobile', 'Mobile', MOBILE],
+  ] as const
   return (
-    <fieldset className="mt-3" aria-describedby="viewport-hint">
-      <legend className="mb-1 font-medium">Viewports</legend>
+    <fieldset className="mt-5" aria-describedby="viewport-hint">
+      <legend className="mb-1.5 font-medium">Viewports</legend>
       <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
-        <Checkbox
-          label="Desktop"
-          detail={viewportSize(DESKTOP)}
-          checked={form.desktop}
-          onChange={(e) => {
-            set('desktop', e.target.checked)
-            onChange()
-          }}
-        />
-        <Checkbox
-          label="Mobile"
-          detail={viewportSize(MOBILE)}
-          checked={form.mobile}
-          onChange={(e) => {
-            set('mobile', e.target.checked)
-            onChange()
-          }}
-        />
+        {toggles.map(([key, label, viewport]) => (
+          <Checkbox
+            key={key}
+            label={label}
+            detail={viewportSize(viewport)}
+            checked={form[key]}
+            onChange={(checked) => {
+              set(key, checked)
+              onChange()
+            }}
+          />
+        ))}
         {form.custom.map((v) => (
           <span
             key={viewportSize(v)}
-            className="inline-flex h-7 items-center border border-control pl-2 font-mono text-sm"
+            className="inline-flex h-7 items-center gap-0.5 rounded-md bg-fill pr-0.5 pl-2.5"
           >
             {viewportSize(v)}
             <IconButton
               icon={X}
+              size="icon-sm"
               label={`Remove ${viewportSize(v)}`}
-              className="h-6! w-6!"
               onClick={() =>
                 set(
                   'custom',
@@ -397,7 +412,7 @@ function Viewports({
             />
           </span>
         ))}
-        <span className="flex">
+        <span className="flex gap-1.5">
           <input
             aria-label="Custom viewport, width x height @ pixel ratio"
             aria-invalid={invalid || undefined}
@@ -412,71 +427,14 @@ function Viewports({
               e.preventDefault()
               add()
             }}
-            className="h-7 w-32 border border-r-0 border-control bg-bg px-2 font-mono text-sm aria-invalid:border-accent"
+            className={cn(CONTROL, 'h-7 w-32')}
           />
           <Button onClick={add}>Add</Button>
         </span>
       </div>
-      <p id="viewport-hint" className="text-sm text-accent">
+      <p id="viewport-hint" className="mt-1.5 text-sm text-warn empty:hidden">
         {invalid ? 'Use WIDTHxHEIGHT or WIDTHxHEIGHT@RATIO, from 200 to 5000 px.' : error}
       </p>
     </fieldset>
-  )
-}
-
-function SaveProject({
-  form,
-  onClose,
-  onSaved,
-}: {
-  form: FormState
-  onClose: () => void
-  onSaved: (project: Project) => void
-}) {
-  const [name, setName] = useState('')
-  const [error, setError] = useState<string>()
-  const [busy, setBusy] = useState(false)
-  const save = async () => {
-    if (!name.trim()) return setError('Enter a name.')
-    setBusy(true)
-    try {
-      onSaved(
-        await api.saveProject({
-          name: name.trim(),
-          reference: parseUrl(form.reference) ?? form.reference,
-          target: parseUrl(form.target) ?? form.target,
-          options: buildOptions(form),
-        }),
-      )
-    } catch (e) {
-      setError((e as Error).message)
-      setBusy(false)
-    }
-  }
-  return (
-    <Dialog title="Save as project" onClose={onClose}>
-      <TextField
-        label="Name"
-        data-autofocus
-        value={name}
-        error={error}
-        hint="Saves the URLs, the first viewport and the options. Not the headers and cookies."
-        onChange={(e) => {
-          setName(e.target.value)
-          setError(undefined)
-        }}
-        onKeyDown={(e) => {
-          if (e.key !== 'Enter') return
-          e.preventDefault()
-          void save()
-        }}
-      />
-      <div className="mt-4 flex justify-end gap-2">
-        <Button onClick={onClose}>Cancel</Button>
-        <Button kind="primary" disabled={busy} onClick={() => void save()}>
-          Save
-        </Button>
-      </div>
-    </Dialog>
   )
 }

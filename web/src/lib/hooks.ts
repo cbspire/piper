@@ -28,13 +28,15 @@ export const isTyping = (target: EventTarget | null) =>
   (target.isContentEditable ||
     target.matches('textarea, select, input:not([type=checkbox], [type=radio], [type=range])'))
 
-/** Global single-key shortcuts. Quiet while typing, with modifiers, or under a modal dialog. */
+const FLOATING = ':is([role="dialog"], [role="menu"])[data-state="open"]'
+
+/** Global single-key shortcuts. Quiet while typing, with modifiers, or while a dialog or menu is open. */
 export function useKeys(handler: (key: string, event: KeyboardEvent) => boolean | void) {
   const run = useEvent(handler)
   useEffect(() => {
     const listen = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return
-      if (document.querySelector('dialog[open]')) return
+      if (document.querySelector(FLOATING)) return
       if (isTyping(event.target) && event.key !== 'Escape') return
       if (run(event.key, event)) event.preventDefault()
     }
@@ -86,7 +88,7 @@ export async function copyText(text: string): Promise<boolean> {
     area.style.position = 'fixed'
     area.style.opacity = '0'
     const focused = document.activeElement
-    ;(document.querySelector('dialog[open]') ?? document.body).append(area)
+    ;(document.querySelector('[role="dialog"]') ?? document.body).append(area)
     area.select()
     const copied = execCopy()
     area.remove()

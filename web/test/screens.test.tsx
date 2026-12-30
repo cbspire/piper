@@ -27,6 +27,19 @@ const open = (path: string) => {
 const list = () => screen.findByRole('list', { name: 'Differences' })
 const rows = async () => within(await list()).getAllByRole('button')
 
+/** Switches the left panel through its menu. */
+async function showList(user: ReturnType<typeof userEvent.setup>, from: RegExp, to: RegExp) {
+  await user.click(await screen.findByRole('button', { name: from }))
+  await user.click(await screen.findByRole('menuitemradio', { name: to }))
+}
+async function more(user: ReturnType<typeof userEvent.setup>, ...path: (string | RegExp)[]) {
+  await user.click(await screen.findByRole('button', { name: 'More' }))
+  for (const name of path) {
+    const item = await screen.findByText(name, { selector: '[role^="menuitem"], [role^="menuitem"] *' })
+    await user.click(item)
+  }
+}
+
 describe('home', () => {
   it('validates, then creates one comparison per viewport', async () => {
     const user = userEvent.setup()
@@ -221,11 +234,15 @@ describe('workspace', () => {
     expect(await rows()).toHaveLength(1)
     await user.keyboard('{Escape}')
     expect(await rows()).toHaveLength(3)
+    await user.click(screen.getByRole('button', { name: 'Filter' }))
     await user.click(screen.getByRole('button', { name: 'Medium, 1' }))
     expect(await rows()).toHaveLength(1)
     await user.selectOptions(screen.getByLabelText('Category'), 'typography')
     await user.click(screen.getByRole('button', { name: 'High, 0' }))
     expect(await rows()).toHaveLength(1)
+    expect(await violations()).toEqual([])
+    await user.click(screen.getByRole('button', { name: 'Clear' }))
+    expect(await rows()).toHaveLength(3)
   })
 
   it('changes view and zoom with the keys', async () => {
@@ -235,7 +252,7 @@ describe('workspace', () => {
     await list()
     expect(screen.getByRole('button', { name: 'Zoom 50%. Set to 100%' })).toBeInTheDocument()
     await user.keyboard('0')
-    expect(screen.getByRole('button', { name: 'Zoom 100%. Set to 100%' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Zoom 100%. Fit to width' })).toBeInTheDocument()
     await user.keyboard('+')
     expect(screen.getByRole('button', { name: 'Zoom 150%. Set to 100%' })).toBeInTheDocument()
     await user.keyboard('2')
@@ -276,6 +293,9 @@ describe('workspace', () => {
     open('/c/c1?f=f1')
     const inspector = await screen.findByRole('complementary', { name: 'Inspector' })
     expect(inspector).toHaveTextContent('Changed pixels before: 8,640 → , after: 0')
+    expect(inspector).toHaveTextContent('−100%')
+    expect(inspector).not.toHaveTextContent('theme.css:212')
+    await user.click(within(inspector).getByRole('button', { name: /^Matched rules/ }))
     expect(inspector).toHaveTextContent('theme.css:212')
     await user.click(document.body)
     await user.keyboard('n')
@@ -318,7 +338,7 @@ describe('workspace', () => {
     stage = ''
     const combined = await screen.findByRole(
       'button',
-      { name: /Combined fix, 2 findings/ },
+      { name: /Combined fix.*2 findings/ },
       { timeout: 4000 },
     )
     expect(combined).toHaveTextContent('20,000 → 40 px')
@@ -361,6 +381,8 @@ describe('workspace', () => {
     serve(done(data))
     open('/c/c1?f=f2')
     const inspector = await screen.findByRole('complementary', { name: 'Inspector' })
+    await user.click(within(inspector).getByRole('button', { name: /^Pixel regions/ }))
+    await user.click(within(inspector).getByRole('button', { name: /^Other candidate causes/ }))
     expect(inspector).toHaveTextContent(
       'Moved x 0, y +12 px; 3% of the changed pixels stay after undoing it.',
     )
@@ -400,12 +422,11 @@ describe('workspace', () => {
     await user.keyboard('n')
     expect(boxes()).toBe(1)
     expect(canvas.querySelectorAll('[data-region]')).toHaveLength(2)
-    await user.click(screen.getByRole('button', { name: 'Boxes: selected only' }))
+    await more(user, 'Boxes', 'None')
     expect(canvas.querySelectorAll('.box, [data-region]')).toHaveLength(0)
-    await user.click(screen.getByRole('button', { name: 'Boxes: none' }))
+    await more(user, 'Boxes', 'All')
     expect(boxes()).toBe(41)
     expect(canvas.querySelectorAll('.box-label')).toHaveLength(1)
-    expect(screen.getByRole('button', { name: 'Boxes: all' })).toBeVisible()
   })
 
   it('lists the raw regions and what was suppressed apart from the findings', async () => {
@@ -432,11 +453,11 @@ describe('workspace', () => {
     expect(inspector).toHaveTextContent(
       'Scope not safe. The selector matches 12 elements, 3 with this difference. Used elsewhere.',
     )
-    await user.click(screen.getByRole('tab', { name: /Raw/ }))
+    await more(user, 'Raw pixel data')
     const suppressed = screen.getByRole('region', { name: 'Suppressed differences' })
     await user.click(within(suppressed).getByRole('button', { name: /Moved by its parent, explained by f1/ }))
     const canvas = screen.getByRole('region', { name: 'Reference canvas' })
-    expect(canvas.querySelectorAll('.border-dashed.border-mark')).toHaveLength(1)
+    expect(canvas.querySelectorAll('.mark-dashed')).toHaveLength(1)
     await user.click(screen.getByRole('button', { name: /r2 9 px, in no finding/ }))
     expect(screen.getByRole('button', { name: /r2 9 px/ })).toHaveAttribute('aria-current', 'true')
     expect(await violations()).toEqual([])
@@ -453,6 +474,8 @@ describe('workspace', () => {
     }
     serve(done(report('c1', [finding])))
     open('/c/c1?f=f2')
+    await user.click(await screen.findByRole('button', { name: /^Evidence/ }))
+    await user.click(screen.getByRole('button', { name: 'Elements' }))
     const text = await screen.findByText(`set by ${long}`)
     expect(text).toHaveClass('line-clamp-2')
     await user.click(screen.getByRole('button', { name: 'Show all' }))
@@ -460,6 +483,54 @@ describe('workspace', () => {
     expect(screen.getByText(/html\.js › body\.home › main/)).toBeVisible()
     await user.click(screen.getByRole('button', { name: 'Show full path' }))
     expect(screen.getByText(/html\.js\.no-touch › body\.home\.page › main/)).toBeVisible()
+  })
+
+  it('finds every action in the command palette', async () => {
+    const user = userEvent.setup()
+    serve(done())
+    open('/c/c1')
+    await list()
+    await user.keyboard('{Control>}k{/Control}')
+    await user.type(await screen.findByPlaceholderText('Search commands'), 'heatmap')
+    expect(await violations()).toEqual([])
+    await user.keyboard('{Enter}')
+    expect(location.search).toBe('?view=heatmap')
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  })
+
+  it('hides, resizes and remembers the panels', async () => {
+    const user = userEvent.setup()
+    serve(done())
+    const { unmount } = open('/c/c1?f=f1')
+    await list()
+    const handle = screen.getByRole('separator', { name: 'Width of the list' })
+    act(() => handle.focus())
+    await user.keyboard('{ArrowRight}')
+    expect(handle).toHaveAttribute('aria-valuenow', '324')
+    await user.click(screen.getByRole('button', { name: 'Hide the list' }))
+    expect(screen.queryByRole('list', { name: 'Differences' })).not.toBeInTheDocument()
+    await user.keyboard('.')
+    expect(screen.queryByRole('complementary')).not.toBeInTheDocument()
+    await user.keyboard('.')
+    expect(screen.getByRole('complementary', { name: 'Inspector' })).toBeInTheDocument()
+    unmount()
+    open('/c/c1?f=f1')
+    await user.click(await screen.findByRole('button', { name: 'Show the list' }))
+    expect(screen.getByRole('separator', { name: 'Width of the list' })).toHaveAttribute(
+      'aria-valuenow',
+      '324',
+    )
+  })
+
+  it('moves through the list with the arrow keys', async () => {
+    const user = userEvent.setup()
+    serve(done())
+    open('/c/c1')
+    const all = await rows()
+    act(() => all[0]!.focus())
+    await user.keyboard('{ArrowDown}{ArrowDown}{ArrowUp}{Enter}')
+    expect(all[1]).toHaveFocus()
+    expect(location.search).toBe('?f=f2')
   })
 
   it('copies the selector', async () => {
@@ -477,7 +548,7 @@ describe('workspace', () => {
     expect(await screen.findByRole('heading', { name: 'No visual differences' })).toBeInTheDocument()
     expect(screen.getByRole('img', { name: 'Screenshot of the reference' })).toBeInTheDocument()
     expect(screen.getByRole('img', { name: 'Screenshot of the target' })).toBeInTheDocument()
-    expect(screen.queryByRole('tablist')).not.toBeInTheDocument()
+    expect(screen.queryByRole('searchbox')).not.toBeInTheDocument()
     expect(await violations()).toEqual([])
   })
 
@@ -485,7 +556,7 @@ describe('workspace', () => {
     const user = userEvent.setup()
     serve(done())
     open('/c/c1')
-    await user.click(await screen.findByRole('tab', { name: /Unmatched/ }))
+    await showList(user, /^Differences 3/, /^Unmatched/)
     expect(screen.getByText(/only in the areas around the differences/)).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: /Offer/ }))
     expect(screen.getByRole('complementary', { name: 'Inspector' })).toHaveTextContent('Only in the target')
@@ -515,7 +586,7 @@ describe('workspace', () => {
       'GET /api/comparisons/c9': record('c9', { group: 'g2', status: 'queued' }),
     })
     open('/c/c1')
-    await user.click(await screen.findByRole('button', { name: 'Rerun' }))
+    await more(user, 'Run again')
     await waitFor(() => expect(location.pathname).toBe('/c/c9'))
     expect(calls.find((c) => c.method === 'POST')?.body).toMatchObject({
       reference: REFERENCE,

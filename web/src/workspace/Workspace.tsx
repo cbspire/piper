@@ -1,24 +1,37 @@
-import { ArrowRight, X } from 'lucide-react'
 import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type KeyboardEvent,
-  type PointerEvent,
-} from 'react'
+  ChevronLeft,
+  ChevronRight,
+  CircleQuestionMark,
+  Download,
+  FlaskConical,
+  Maximize,
+  Minus,
+  PanelLeft,
+  PanelRight,
+  Pencil,
+  Plus,
+  RotateCw,
+  Rows3,
+  ScanLine,
+  Search,
+  SquareSplitHorizontal,
+} from 'lucide-react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api } from '../api/client'
 import type { ComparisonRecord, CreateRequest, Credentials, Report, Verification } from '../api/types'
-import { Header } from '../components/Header'
-import { Button, cx, IconButton, Notice } from '../components/ui'
+import { Header, themeActions } from '../components/Header'
+import { Palette, type Action } from '../components/Palette'
+import { Alert } from '../components/ui/alert'
+import { Button } from '../components/ui/button'
 import { announce } from '../lib/announce'
+import { cn } from '../lib/cn'
 import { applyFilters, neighbour, NO_FILTERS } from '../lib/filters'
 import { formFrom } from '../lib/form'
-import { formatSimilarity, plural, shortUrl } from '../lib/format'
+import { shortUrl } from '../lib/format'
 import { useEvent, useKeys, useMediaQuery, useStored } from '../lib/hooks'
 import { navigate, setParam, useParam } from '../lib/router'
 import { rememberRequest, requestOf, setDraft } from '../lib/session'
+import { BOX_ICON, download, imageFiles, reportFiles } from './actions'
 import { Canvas, type CanvasHandle } from './Canvas'
 import {
   geometryOf,
@@ -35,7 +48,8 @@ import {
 import { CombinedInspector, FindingInspector, NoteInspector, UnmatchedInspector } from './Inspector'
 import { BOX_LABEL, BOX_MODES, type BoxMode } from './labels'
 import { Progress, Stopped } from './Progress'
-import { isClean, Sidebar } from './Sidebar'
+import { Resizer } from './Resizer'
+import { isClean, Sidebar, type ListName } from './Sidebar'
 import { Toolbar } from './Toolbar'
 import { isActive, isVerifying, useComparison } from './useComparison'
 import { ZoomStore } from './zoomStore'
@@ -131,24 +145,21 @@ export function Workspace({ id, onHelp }: { id: string; onHelp: () => void }) {
   const problem = failure ?? (report && !verifying && record?.error !== dismissed ? record?.error : undefined)
 
   return (
-    <div className={cx('flex flex-col', report ? 'h-dvh overflow-hidden' : 'min-h-dvh')}>
-      <Header onHelp={onHelp}>{record && report && <Headline record={record} report={report} />}</Header>
+    <div className={cn('flex flex-col', report ? 'h-dvh overflow-hidden' : 'min-h-dvh')}>
+      {!(report && record) && <Header onHelp={onHelp} />}
       {problem && (
-        <div className="p-2">
-          <Notice role="alert">
-            <div className="flex items-start justify-between gap-2">
-              <p className="min-w-0 wrap-anywhere">{problem}</p>
-              <IconButton
-                icon={X}
-                label="Dismiss"
-                className="h-5!"
-                onClick={() => {
-                  setFailure(undefined)
-                  setDismissed(record?.error)
-                }}
-              />
-            </div>
-          </Notice>
+        <div className="pointer-events-none fixed inset-x-0 bottom-5 z-30 flex justify-center px-4">
+          <div className="pointer-events-auto max-w-xl min-w-0 rounded-lg bg-raised shadow-float">
+            <Alert
+              role="alert"
+              onDismiss={() => {
+                setFailure(undefined)
+                setDismissed(record?.error)
+              }}
+            >
+              {problem}
+            </Alert>
+          </div>
         </div>
       )}
       {report && record ? (
@@ -164,14 +175,19 @@ export function Workspace({ id, onHelp }: { id: string; onHelp: () => void }) {
           credentials={credentials}
           onVerify={() => void verification(true)}
           onCancelVerify={() => void verification(false)}
+          onHelp={onHelp}
         />
       ) : error ? (
-        <main className="mx-auto w-full max-w-xl px-4 pt-[12vh]">
-          <h1 className="mb-3 text-lg font-semibold">Comparison not available</h1>
-          <Notice role="alert">{error}</Notice>
-          <div className="mt-4 flex gap-2">
-            <Button onClick={retry}>Retry</Button>
-            <Button onClick={() => navigate('/')}>New comparison</Button>
+        <main className="mx-auto w-full max-w-xl px-4 pt-[14vh]">
+          <h1 className="mb-4 text-xl font-semibold">Comparison not available</h1>
+          <Alert role="alert">{error}</Alert>
+          <div className="mt-6 flex gap-2">
+            <Button variant="default" size="lg" onClick={retry}>
+              Retry
+            </Button>
+            <Button size="lg" onClick={() => navigate('/')}>
+              New comparison
+            </Button>
           </div>
         </main>
       ) : !record || record.status === 'done' ? (
@@ -192,26 +208,8 @@ export function Workspace({ id, onHelp }: { id: string; onHelp: () => void }) {
   )
 }
 
-function Headline({ record, report }: { record: ComparisonRecord; report: Report }) {
-  return (
-    <div className="flex items-center gap-4">
-      <h1
-        className="flex min-w-0 items-center gap-1.5 font-mono text-sm"
-        title={`${record.reference}\n${record.target}`}
-      >
-        <span className="truncate">{shortUrl(record.reference)}</span>
-        <ArrowRight size={12} role="img" aria-label="compared with" className="shrink-0 text-muted" />
-        <span className="truncate">{shortUrl(record.target)}</span>
-      </h1>
-      <p className="shrink-0 whitespace-nowrap max-md:hidden">
-        {formatSimilarity(report.summary.similarity)} similar
-        <span className="text-muted">, {plural(report.findings.length, 'difference')}</span>
-      </p>
-    </div>
-  )
-}
-
-const INSPECTOR = { min: 320, max: 720, initial: 400 }
+const LIST = { min: 240, max: 480, initial: 300 }
+const INSPECTOR = { min: 320, max: 720, initial: 384 }
 type MobileTab = 'list' | 'canvas' | 'inspector'
 const NONE: Placed[] = []
 
@@ -227,6 +225,7 @@ function Result({
   credentials,
   onVerify,
   onCancelVerify,
+  onHelp,
 }: {
   record: ComparisonRecord
   group: ComparisonRecord[]
@@ -239,6 +238,7 @@ function Result({
   credentials?: Credentials
   onVerify: () => void
   onCancelVerify: () => void
+  onHelp: () => void
 }) {
   const wide = useMediaQuery('(min-width: 1024px)')
   const small = useMediaQuery('(max-width: 639px)')
@@ -248,7 +248,13 @@ function Result({
   const [filters, setFilters] = useState(NO_FILTERS)
   const [boxes, setBoxes] = useState<BoxMode>('selected')
   const [preview, setPreview] = useState<string | null>(null)
-  const [collapsed, setCollapsed] = useState(false)
+  // Remembered as numbers, 1 for a panel that is hidden.
+  const [listHidden, setListHidden] = useStored('piper-list-hidden', 0)
+  const [inspectorHidden, setInspectorHidden] = useStored('piper-inspector-hidden', 0)
+  const [listWidth, setListWidth] = useStored('piper-list', LIST.initial)
+  const [focusMode, setFocusMode] = useState(false)
+  const [list, setList] = useState<ListName>('findings')
+  const [palette, setPalette] = useState(false)
   const [tab, setTab] = useState<MobileTab>('canvas')
   const [width, setWidth] = useStored('piper-inspector', INSPECTOR.initial)
   const [zoom] = useState(() => new ZoomStore())
@@ -268,10 +274,29 @@ function Result({
   )
   const visible = useMemo(() => applyFilters(findings, filters), [findings, filters])
 
-  const nextBoxes = () => {
-    const next = BOX_MODES[(BOX_MODES.indexOf(boxes) + 1) % BOX_MODES.length]!
-    setBoxes(next)
-    announce(BOX_LABEL[next])
+  const changeBoxes = (mode: BoxMode) => {
+    setBoxes(mode)
+    announce(BOX_LABEL[mode])
+  }
+  const nextBoxes = () => changeBoxes(BOX_MODES[(BOX_MODES.indexOf(boxes) + 1) % BOX_MODES.length] ?? 'all')
+  // Showing a panel leaves the focus mode, which hides both without forgetting them.
+  const toggleList = () => {
+    setListHidden(focusMode || listHidden ? 0 : 1)
+    setFocusMode(false)
+  }
+  const toggleInspector = () => {
+    setInspectorHidden(focusMode || inspectorHidden ? 0 : 1)
+    setFocusMode(false)
+  }
+  const openList = (name: ListName) => {
+    setList(name)
+    setListHidden(0)
+    setFocusMode(false)
+    setTab('list')
+  }
+  const startSearch = () => {
+    openList('findings')
+    requestAnimationFrame(() => search.current?.focus())
   }
 
   const finding = findings.find((f) => f.id === findingId)
@@ -303,14 +328,14 @@ function Result({
     setPreview(null)
     setOther(next && next.kind !== 'finding' ? next : null)
     setParam('f', next?.kind === 'finding' ? next.id : null)
-    if (next) setCollapsed(false)
   }, [])
   const selectFromList = useCallback(
     (next: Selection) => {
       select(next)
+      setInspectorHidden(0)
       setTab(next.kind === 'region' || next.kind === 'suppressed' ? 'canvas' : 'inspector')
     },
-    [select],
+    [select, setInspectorHidden],
   )
   const selectOnCanvas = useCallback((id: string) => select({ kind: 'finding', id }), [select])
 
@@ -368,14 +393,23 @@ function Result({
         nextBoxes()
         return true
       case 'i':
-        setCollapsed(!collapsed)
+        toggleInspector()
+        return true
+      case 'l':
+        toggleList()
+        return true
+      case '.':
+        setFocusMode(!focusMode)
         return true
       case '/':
-        setTab('list')
-        requestAnimationFrame(() => search.current?.focus())
+        startSearch()
         return true
       case 'Escape':
-        if (!selection || document.querySelector(':popover-open')) return false
+        if (focusMode) {
+          setFocusMode(false)
+          return true
+        }
+        if (!selection) return false
         select(null)
         setTab('canvas')
         return true
@@ -412,8 +446,134 @@ function Result({
   ) : null
 
   const clean = isClean(report)
-  const show = (name: MobileTab) =>
-    wide ? name !== 'inspector' || (!!inspector && !collapsed) : tab === name
+  const show = (name: MobileTab) => {
+    if (!wide) return tab === name
+    if (name === 'canvas') return true
+    if (focusMode) return false
+    return name === 'list' ? !listHidden : !!inspector && !inspectorHidden
+  }
+  const verifiable = findings.some((f) => f.fix ?? f.alternatives?.length)
+  const actions: Action[] = [
+    ...VIEWS.map((v, i) => ({
+      id: v.value,
+      group: 'View',
+      label: v.label,
+      icon: SquareSplitHorizontal,
+      keys: String(i + 1),
+      run: () => setView(v.value),
+    })),
+    { id: 'fit', group: 'View', label: 'Fit to width', icon: ScanLine, keys: 'f', run: () => zoom.toFit() },
+    { id: 'z100', group: 'View', label: 'Zoom to 100%', icon: ScanLine, keys: '0', run: () => zoom.to(1) },
+    { id: 'in', group: 'View', label: 'Zoom in', icon: Plus, keys: '+', run: () => zoom.step(1) },
+    { id: 'out', group: 'View', label: 'Zoom out', icon: Minus, keys: '-', run: () => zoom.step(-1) },
+    ...BOX_MODES.map((mode) => ({
+      id: `boxes-${mode}`,
+      group: 'View',
+      label: BOX_LABEL[mode],
+      icon: BOX_ICON[mode],
+      words: ['highlights', 'outlines'],
+      run: () => changeBoxes(mode),
+    })),
+    {
+      id: 'next',
+      group: 'Differences',
+      label: 'Next difference',
+      icon: ChevronRight,
+      keys: 'n',
+      disabled: !ids.length,
+      run: () => step(1),
+    },
+    {
+      id: 'previous',
+      group: 'Differences',
+      label: 'Previous difference',
+      icon: ChevronLeft,
+      keys: 'p',
+      disabled: !ids.length,
+      run: () => step(-1),
+    },
+    ...(clean
+      ? []
+      : [
+          {
+            id: 'search',
+            group: 'Differences',
+            label: 'Search differences',
+            icon: Search,
+            keys: '/',
+            run: startSearch,
+          },
+          ...(
+            [
+              ['unmatched', 'Unmatched elements'],
+              ['code', 'Differences in code only'],
+              ['raw', 'Raw pixel data'],
+              ['capture', 'Capture details'],
+            ] as const
+          ).map(([name, label]) => ({
+            id: name,
+            group: 'Differences',
+            label,
+            icon: Rows3,
+            run: () => openList(name),
+          })),
+        ]),
+    {
+      id: 'verify',
+      group: 'Report',
+      label: verifying ? 'Cancel the verification' : 'Verify fixes',
+      icon: FlaskConical,
+      disabled: busy || (!verifiable && !verifying),
+      run: verifying ? onCancelVerify : onVerify,
+    },
+    { id: 'rerun', group: 'Report', label: 'Run again', icon: RotateCw, disabled: busy, run: onRerun },
+    { id: 'edit', group: 'Report', label: 'Edit and run again', icon: Pencil, run: onEdit },
+    ...[...reportFiles(record.id), ...imageFiles(record.id)].map((file) => ({
+      id: `export-${file.label}`,
+      group: 'Export',
+      label: file.label,
+      icon: Download,
+      words: ['export', 'download'],
+      run: () => download(file),
+    })),
+    ...(wide
+      ? [
+          {
+            id: 'list',
+            group: 'Window',
+            label: 'Show or hide the list',
+            icon: PanelLeft,
+            keys: 'l',
+            run: toggleList,
+          },
+          {
+            id: 'inspector',
+            group: 'Window',
+            label: 'Show or hide the inspector',
+            icon: PanelRight,
+            keys: 'i',
+            run: toggleInspector,
+          },
+          {
+            id: 'focus',
+            group: 'Window',
+            label: 'Focus on the pages',
+            icon: Maximize,
+            keys: '.',
+            run: () => setFocusMode(!focusMode),
+          },
+        ]
+      : []),
+    ...themeActions(),
+    {
+      id: 'help',
+      group: 'Help',
+      label: 'Keyboard shortcuts',
+      icon: CircleQuestionMark,
+      keys: '?',
+      run: onHelp,
+    },
+  ]
 
   return (
     <main className="flex min-h-0 flex-1 flex-col">
@@ -427,46 +587,43 @@ function Result({
         total={ids.length}
         onStep={step}
         boxes={boxes}
-        onBoxes={nextBoxes}
+        onBoxes={changeBoxes}
         onRerun={onRerun}
-        verifiable={findings.some((f) => f.fix ?? f.alternatives?.length)}
+        verifiable={verifiable}
         verifying={verifying}
         onVerify={onVerify}
         onCancelVerify={onCancelVerify}
         onEdit={onEdit}
         busy={busy}
+        panels={
+          wide
+            ? {
+                list: show('list'),
+                onList: toggleList,
+                inspector: show('inspector'),
+                onInspector: toggleInspector,
+                inspectable: !!inspector,
+                focus: focusMode,
+                onFocus: () => setFocusMode(!focusMode),
+              }
+            : undefined
+        }
+        onRaw={() => openList('raw')}
+        onPalette={() => setPalette(true)}
+        onHelp={onHelp}
       />
-      {!wide && (
-        <div role="group" aria-label="Panel" className="grid shrink-0 grid-cols-3 border-b">
-          {(
-            [
-              ['list', clean ? 'Result' : `Report, ${visible.length}`],
-              ['canvas', 'Canvas'],
-              ['inspector', 'Inspector'],
-            ] as const
-          ).map(([value, label]) => (
-            <button
-              key={value}
-              type="button"
-              aria-pressed={tab === value}
-              disabled={value === 'inspector' && !inspector}
-              onClick={() => setTab(value)}
-              className={cx(
-                'relative h-9 focus-visible:-outline-offset-2 disabled:opacity-50',
-                tab === value
-                  ? 'font-medium after:absolute after:inset-x-3 after:-bottom-px after:h-0.5 after:bg-accent'
-                  : 'text-muted',
-              )}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-      )}
-      <div className="flex min-h-0 flex-1">
-        <aside aria-label="Report" hidden={!show('list')} className="w-80 shrink-0 max-lg:w-full lg:border-r">
+      <Palette actions={actions} open={palette} onOpen={setPalette} />
+      <div className="flex min-h-0 flex-1 pb-2 max-lg:pb-0">
+        <aside
+          aria-label="Report"
+          hidden={!show('list')}
+          className="shrink-0 max-lg:w-full!"
+          style={{ width: `min(${listWidth}px, 30vw)` }}
+        >
           <Sidebar
             report={report}
+            list={list}
+            onList={setList}
             visible={visible}
             filters={filters}
             onFilters={setFilters}
@@ -476,7 +633,23 @@ function Result({
             searchRef={search}
           />
         </aside>
-        <div hidden={!show('canvas')} className="min-w-0 flex-1">
+        {wide && show('list') && (
+          <Resizer
+            side="left"
+            label="Width of the list"
+            range={LIST}
+            width={listWidth}
+            onWidth={setListWidth}
+          />
+        )}
+        <div
+          hidden={!show('canvas')}
+          className={cn(
+            'min-w-0 flex-1 max-lg:px-2',
+            !show('list') && 'lg:pl-2',
+            !show('inspector') && 'lg:pr-2',
+          )}
+        >
           <div className="flex h-full flex-col">
             <div className="min-h-0 flex-1">
               <Canvas
@@ -497,63 +670,54 @@ function Result({
               />
             </div>
             {!wide && finding && (
-              <div className="flex shrink-0 items-center gap-2 border-t p-2">
+              <div className="flex shrink-0 items-center gap-3 px-1 pt-2">
                 <p className="line-clamp-2 min-w-0 flex-1">{finding.title}</p>
                 <Button onClick={() => setTab('inspector')}>Details</Button>
               </div>
             )}
           </div>
         </div>
+        {wide && show('inspector') && (
+          <Resizer
+            side="right"
+            label="Width of the inspector"
+            range={INSPECTOR}
+            width={width}
+            onWidth={setWidth}
+          />
+        )}
         {show('inspector') && inspector && (
-          <>
-            {wide && <Resizer width={width} onWidth={setWidth} />}
-            <aside
-              aria-label="Inspector"
-              className="shrink-0 max-lg:w-full!"
-              style={{ width: `min(${width}px, 50vw)` }}
-            >
-              {inspector}
-            </aside>
-          </>
+          <aside
+            aria-label="Inspector"
+            className="shrink-0 max-lg:w-full!"
+            style={{ width: `min(${width}px, 42vw)` }}
+          >
+            {inspector}
+          </aside>
         )}
       </div>
+      {!wide && (
+        <div role="group" aria-label="Panel" className="flex shrink-0 gap-1 p-2">
+          {(
+            [
+              ['list', clean ? 'Result' : `Report, ${visible.length}`],
+              ['canvas', 'Pages'],
+              ['inspector', 'Inspector'],
+            ] as const
+          ).map(([value, label]) => (
+            <button
+              key={value}
+              type="button"
+              aria-pressed={tab === value}
+              disabled={value === 'inspector' && !inspector}
+              onClick={() => setTab(value)}
+              className="h-10 flex-1 rounded-md font-medium text-muted disabled:opacity-45 aria-pressed:bg-fill aria-pressed:text-text"
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
     </main>
-  )
-}
-
-function Resizer({ width, onWidth }: { width: number; onWidth: (width: number) => void }) {
-  const set = (next: number) => onWidth(Math.round(Math.min(INSPECTOR.max, Math.max(INSPECTOR.min, next))))
-  const keys = (event: KeyboardEvent) => {
-    const next = {
-      ArrowLeft: width + 24,
-      ArrowRight: width - 24,
-      Home: INSPECTOR.min,
-      End: INSPECTOR.max,
-    }[event.key]
-    if (next === undefined) return
-    event.preventDefault()
-    set(next)
-  }
-  const drag = (event: PointerEvent) => {
-    if (event.currentTarget.hasPointerCapture(event.pointerId)) set(window.innerWidth - event.clientX)
-  }
-  return (
-    <div
-      role="separator"
-      tabIndex={0}
-      aria-label="Width of the inspector"
-      aria-orientation="vertical"
-      aria-valuemin={INSPECTOR.min}
-      aria-valuemax={INSPECTOR.max}
-      aria-valuenow={width}
-      onKeyDown={keys}
-      onDoubleClick={() => onWidth(INSPECTOR.initial)}
-      onPointerDown={(e) => {
-        e.preventDefault()
-        e.currentTarget.setPointerCapture(e.pointerId)
-      }}
-      onPointerMove={drag}
-      className="relative z-20 w-px shrink-0 cursor-col-resize touch-none bg-line before:absolute before:inset-y-0 before:-inset-x-1 hover:bg-accent"
-    />
   )
 }

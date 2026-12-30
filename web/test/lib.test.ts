@@ -17,7 +17,8 @@ import { parseRoute } from '../src/lib/router'
 import { fitZoom, pageOffset, sliderGeometry, stepZoom, wheelZoom, zoomAround } from '../src/lib/zoom'
 import { FINDINGS } from './fixtures'
 
-import { shortStep } from '../src/lib/format'
+import { tokenize } from '../src/lib/css'
+import { formatChange, shortSelector, shortStep } from '../src/lib/format'
 import { fitLabels, stepZoomValue, zoomStep } from '../src/workspace/labels'
 
 describe('bands', () => {
@@ -221,5 +222,58 @@ describe('labels', () => {
   it('never rounds the zoom up', () => {
     for (const z of [0.1, 0.25, 0.39, 1, 1.1, 4])
       expect(stepZoomValue(zoomStep(z))).toBeLessThanOrEqual(z + 1e-6)
+  })
+})
+
+describe('tokenize', () => {
+  const types = (css: string) => tokenize(css).map((t) => `${t.type}:${t.text.trim()}`)
+
+  it('tells selectors, properties and values apart', () => {
+    expect(
+      types('@media (min-width: 1px) { a:hover { color: red; } }').filter((t) => !t.startsWith('space')),
+    ).toEqual([
+      'at:@media (min-width: 1px)',
+      'punctuation:{',
+      'selector:a:hover',
+      'punctuation:{',
+      'property:color',
+      'punctuation::',
+      'value:red',
+      'punctuation:;',
+      'punctuation:}',
+      'punctuation:}',
+    ])
+  })
+
+  it('never loses or changes a character', () => {
+    for (const css of [
+      'a { background: url(data:image/png;base64,x) }',
+      '/* } */ a{content:";}"}',
+      'a { b: "unclosed ; }',
+      '/* unclosed { a',
+      '}}{{;;:(((',
+      '.md\\:x\\{ > b:not(.c;d) { }',
+      '<img src=x onerror=alert(1)>',
+      '',
+    ])
+      expect(
+        tokenize(css)
+          .map((t) => t.text)
+          .join(''),
+      ).toBe(css)
+  })
+})
+
+describe('formatChange', () => {
+  it('never claims that everything is gone while something is left', () => {
+    expect(formatChange(8640, 0)).toBe('−100%')
+    expect(formatChange(100000, 1)).toBe('−99%')
+    expect(formatChange(200, 100)).toBe('−50%')
+    expect(formatChange(100, 150)).toBe('+50%')
+    expect(formatChange(5, 5)).toBe('0%')
+    expect(formatChange(0, 12)).toBe('+12')
+  })
+  it('shortens a selector to its last element', () => {
+    expect(shortSelector('body.a.b > main > div.card.wide:nth-of-type(2)')).toBe('div.card')
   })
 })

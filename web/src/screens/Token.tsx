@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { api, ApiError } from '../api/client'
-import { Button, TextField } from '../components/ui'
+import { Button } from '../components/ui/button'
+import { TextField } from '../components/ui/field'
 
 export function Token({ onDone }: { onDone: () => void }) {
   const [token, setToken] = useState('')
@@ -24,7 +25,7 @@ export function Token({ onDone }: { onDone: () => void }) {
   }
   return (
     <main className="mx-auto w-full max-w-sm px-4 pt-[18vh]">
-      <h1 className="mb-4 text-lg font-semibold">Access token required</h1>
+      <h1 className="mb-5 text-xl font-semibold">Access token required</h1>
       <form noValidate onSubmit={(e) => void submit(e)}>
         <TextField
           label="Token"
@@ -32,6 +33,7 @@ export function Token({ onDone }: { onDone: () => void }) {
           autoComplete="current-password"
           autoFocus
           mono
+          large
           value={token}
           onChange={(e) => {
             setToken(e.target.value)
@@ -40,7 +42,7 @@ export function Token({ onDone }: { onDone: () => void }) {
           error={error}
           hint="The token this server was started with."
         />
-        <Button type="submit" kind="primary" disabled={busy} className="mt-3 h-8!">
+        <Button type="submit" variant="default" size="lg" disabled={busy} className="mt-4 w-full">
           Continue
         </Button>
       </form>

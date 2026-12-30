@@ -3,6 +3,7 @@ import type { Rect } from '../api/types'
 /** Which boxes the canvas shows. */
 export type BoxMode = 'all' | 'selected' | 'none'
 export const BOX_MODES: BoxMode[] = ['all', 'selected', 'none']
+export const BOX_NAME: Record<BoxMode, string> = { all: 'All', selected: 'Selected only', none: 'None' }
 export const BOX_LABEL: Record<BoxMode, string> = {
   all: 'Boxes: all',
   selected: 'Boxes: selected only',

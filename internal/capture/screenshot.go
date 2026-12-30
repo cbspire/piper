@@ -20,6 +20,9 @@ import (
 // 16384; smaller tiles need less memory and are decoded in parallel.
 const maxTile = 4096
 
+// maxShots limits how often the same part is taken while it keeps changing.
+const maxShots = 6
+
 // Screenshot takes the full page again, without a DOM snapshot.
 func (s *Session) Screenshot(ctx context.Context) (*image.NRGBA, error) {
 	s.mu.Lock()
@@ -130,7 +133,7 @@ func (s *Session) picture(ctx context.Context, m metrics, dst *image.NRGBA) (err
 			// blended: take a margin, which paste cuts when it is outside dst.
 			area = area.Inset(-4).Intersect(image.Rect(0, 0, s.pixelWidth(), min(s.pixelHeight(m), max(b.Max.Y, area.Max.Y+4))))
 		}
-		r, err := call(ctx, s, page.CaptureScreenshot, page.CaptureScreenshotParams{
+		data, err := s.settled(ctx, page.CaptureScreenshotParams{
 			Format: page.CaptureScreenshotFormatPng, CaptureBeyondViewport: ref(true), OptimizeForSpeed: ref(true),
 			Clip: &page.Viewport{
 				X: float64(area.Min.X) * perDevice, Y: float64(area.Min.Y) * perDevice,
@@ -142,7 +145,7 @@ func (s *Session) picture(ctx context.Context, m metrics, dst *image.NRGBA) (err
 		}
 		// Decoding takes about as long as the browser needs for the next tile.
 		decoders.Go(func() {
-			tile, err := png.Decode(bytes.NewReader(r.Data))
+			tile, err := png.Decode(bytes.NewReader(data))
 			if err != nil {
 				err = fmt.Errorf("cannot read the screenshot: %w", err)
 			} else if t := tile.Bounds(); absInt(t.Dx()-area.Dx()) > 1 || absInt(t.Dy()-area.Dy()) > 1 {
@@ -156,6 +159,24 @@ func (s *Session) picture(ctx context.Context, m metrics, dst *image.NRGBA) (err
 		})
 	}
 	return nil
+}
+
+// settled takes a picture until two in a row are the same. On a busy machine
+// the browser answers before it painted every layer, and what is missing shows
+// the layers below. Something that never stops gives the last picture.
+func (s *Session) settled(ctx context.Context, p page.CaptureScreenshotParams) ([]byte, error) {
+	var last []byte
+	for range maxShots {
+		r, err := call(ctx, s, page.CaptureScreenshot, p)
+		if err != nil {
+			return nil, err
+		}
+		if bytes.Equal(r.Data, last) {
+			break
+		}
+		last = r.Data
+	}
+	return last, nil
 }
 
 func absInt(n int) int { return max(n, -n) }

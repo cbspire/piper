@@ -14,26 +14,24 @@ State on 30 December 2026. Work was stopped on request, not because it was finis
 | --- | --- |
 | `go test -short ./...`, `golangci-lint`, `gofmt`, `go mod tidy -diff` | Pass |
 | Web: typecheck, lint, format, tests, build, audit | Pass |
-| Browser tests of `engine` and `remediate` | Pass |
-| Browser tests of `capture` | **`TestManyLayers` fails** on the Mac used for development, also when run alone; it passed on Ubuntu in CI |
+| Browser tests of `capture`, `engine` and `remediate` | Pass |
 | Race detector, tests without a browser | Pass. The browser tests were not run with it |
 | Docker | Image and smoke test pass, with the Chromium sandbox on |
 | GitHub Actions | See the checks of the pull request |
 
 ## Known problems, most important first
 
-1. **Missing pieces in some screenshots.** `TestManyLayers` (`internal/capture/picture_test.go`) finds unpainted areas in a tall page with many layers: 0.2 to 5% of the pixels. On such a page Piper can report differences that do not exist.
-2. **Ranking.** Findings with a CSS fix come before those without one, so a missing map with almost half of the changed pixels was listed 29th. Order by `impact`, then confidence, then id. Treat "has a fix" as a filter.
-3. **Impact of layout causes.** A strip that exists on one side only is not counted for the cause that creates it. A footer that is 400 px taller because of `display: block` instead of `flex` got an impact of 72 pixels.
-4. **Missing groups.** A block with a label and five logos was not clearly reported as one missing item.
-5. **Duplicates.** A shadow that sits on another element of the header gives two findings. They have one cause.
-6. **Tiny findings.** Below about ten pixels, and when they cause nothing else, they belong in `suppressed`.
-7. **Fix values.** `align-items: flow-start` appeared in a proposed fix. Check that it is a real computed value, and write `flex-start` or `start` in patches.
-8. **Map tiles.** `mix-blend-mode` on the tiles of a map was ranked high. It is the state of the map, not a style to correct.
-9. **Selector safety is per page.** `compare` calls a selector safe after looking at the captured page only. Generic utility classes may be used differently elsewhere; `remediate` with several pages is the check for that.
-10. **Possibly unstable tests.** `TestContentThatChangesBetweenVisits` failed now and then, and the cause was not found. `TestNavigationProblems` fails on a busy machine because of its 1.5 second limit, and passes alone.
+1. **Ranking.** Findings with a CSS fix come before those without one, so a missing map with almost half of the changed pixels was listed 29th. Order by `impact`, then confidence, then id. Treat "has a fix" as a filter.
+2. **Impact of layout causes.** A strip that exists on one side only is not counted for the cause that creates it. A footer that is 400 px taller because of `display: block` instead of `flex` got an impact of 72 pixels.
+3. **Missing groups.** A block with a label and five logos was not clearly reported as one missing item.
+4. **Duplicates.** A shadow that sits on another element of the header gives two findings. They have one cause.
+5. **Tiny findings.** Below about ten pixels, and when they cause nothing else, they belong in `suppressed`.
+6. **Fix values.** `align-items: flow-start` appeared in a proposed fix. Check that it is a real computed value, and write `flex-start` or `start` in patches.
+7. **Map tiles.** `mix-blend-mode` on the tiles of a map was ranked high. It is the state of the map, not a style to correct.
+8. **Selector safety is per page.** `compare` calls a selector safe after looking at the captured page only. Generic utility classes may be used differently elsewhere; `remediate` with several pages is the check for that.
+9. **Possibly unstable tests.** `TestContentThatChangesBetweenVisits` failed now and then, and the cause was not found. `TestNavigationProblems` fails on a busy machine because of its 1.5 second limit, and passes alone.
 
-Points 2 to 8 are in `internal/analyze`. None of them was started.
+Points 1 to 7 are in `internal/analyze`. None of them was started.
 
 ## Web interface redesign
 
@@ -48,11 +46,10 @@ It was not checked whether the tests or the interface are wrong. Narrow screens 
 
 ## Next steps
 
-1. Fix `TestManyLayers`, because every later result depends on the screenshots.
-2. Do points 2 to 8, each with a fixture.
-3. Run `piper remediate` on an authorised pair: build the patch on some pages, pass others with `--validate-page`, on desktop and mobile. Run it twice and compare the patches.
-4. Finish and merge the redesign.
-5. Have the code and its security reviewed by someone who did not write it. That has not happened.
+1. Do points 1 to 7, each with a fixture.
+2. Run `piper remediate` on an authorised pair: build the patch on some pages, pass others with `--validate-page`, on desktop and mobile. Run it twice and compare the patches.
+3. Finish and merge the redesign.
+4. Have the code and its security reviewed by someone who did not write it. That has not happened.
 
 ## Decisions to respect
 

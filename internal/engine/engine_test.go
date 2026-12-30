@@ -31,6 +31,7 @@ const (
 // fakeSession is a white page with black rectangles; injected CSS replaces
 // what it paints.
 type fakeSession struct {
+	panics  bool // instead of a capture
 	page    *model.Page
 	painted []image.Rectangle
 	byCSS   map[string][]image.Rectangle
@@ -67,6 +68,9 @@ func (s *fakeSession) draw() *image.NRGBA {
 }
 
 func (s *fakeSession) Capture(context.Context) (*model.Page, *image.NRGBA, error) {
+	if s.panics {
+		panic("no page")
+	}
 	s.now = s.painted
 	return s.page, s.draw(), nil
 }
@@ -443,8 +447,9 @@ func TestPanicsBecomeErrors(t *testing.T) {
 		t.Errorf("got %v", err)
 	}
 	r = newRig()
-	r.tgt.page = nil // dereferenced in the goroutine of one side
-	r.br.sessions["target.example"] = nil
+	// In the goroutine of one side. A plain panic: recovering from a nil
+	// dereference can crash the Go runtime on Windows (golang/go#81238).
+	r.tgt.panics = true
 	if _, err := r.e.Compare(context.Background(), request()); err == nil || !strings.Contains(err.Error(), "internal error") {
 		t.Errorf("got %v", err)
 	}

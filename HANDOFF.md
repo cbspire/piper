@@ -30,6 +30,7 @@ State on 30 December 2026. Work was stopped on request, not because it was finis
 7. **Map tiles.** `mix-blend-mode` on the tiles of a map was ranked high. It is the state of the map, not a style to correct.
 8. **Selector safety is per page.** `compare` calls a selector safe after looking at the captured page only. Generic utility classes may be used differently elsewhere; `remediate` with several pages is the check for that.
 9. **Possibly unstable tests.** `TestContentThatChangesBetweenVisits` failed now and then, and the cause was not found. `TestNavigationProblems` fails on a busy machine because of its 1.5 second limit, and passes alone.
+10. **Windows.** Because of a bug in Go 1.27 ([golang/go#81238](https://github.com/golang/go/issues/81238)), a nil dereference inside Piper can end the whole process on Windows instead of becoming an error of one comparison. Update Go when it is fixed.
 
 Points 1 to 7 are in `internal/analyze`. None of them was started.
 

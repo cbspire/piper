@@ -1,25 +1,73 @@
 @import 'tailwindcss';
+@import '@fontsource-variable/hanken-grotesk/wght.css';
+@import '@fontsource-variable/commit-mono/wght.css';
 
+/* Local fonts with the metrics of the web fonts, so that nothing moves when those arrive. */
+@font-face {
+  font-family: 'Hanken Fallback';
+  src: local('Arial'), local('Liberation Sans'), local('Roboto');
+  size-adjust: 101.2%;
+  ascent-override: 98.8%;
+  descent-override: 29.6%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: 'Commit Fallback';
+  src: local('Menlo'), local('Courier New'), local('Liberation Mono');
+  size-adjust: 99.8%;
+  ascent-override: 90%;
+  descent-override: 20%;
+  line-gap-override: 0%;
+}
+
+/* The surround has no hue on purpose: screenshots are judged by eye against it.
+   Red is the brand and marks what is being looked at. States are green and amber. */
 @theme {
   --color-*: initial;
   --color-transparent: transparent;
   --color-current: currentColor;
   --color-white: #fff;
-  --color-bg: light-dark(#faf9f7, #0d0d0d);
-  --color-surface: light-dark(#f0ede8, #121212);
-  --color-hover: light-dark(#e8e4dd, #1c1c1c);
-  --color-line: light-dark(#cbc5be, #282828);
-  /* Borders of controls need 3:1 against the background. */
-  --color-control: light-dark(#8b847c, #6b6b6b);
-  --color-text: light-dark(#1b1917, #f2f2f2);
-  --color-muted: light-dark(#595550, #a6a6a6);
-  --color-accent: light-dark(#b90010, #ff6571);
-  --color-on-accent: light-dark(#fff, #0d0d0d);
-  --color-mark: #b90010;
+  --color-black: #000;
+
+  --color-bg: light-dark(#f5f5f5, #161616);
+  --color-well: light-dark(#e3e3e3, #0b0b0b);
+  --color-raised: light-dark(#ffffff, #222222);
+  --color-fill: light-dark(rgb(0 0 0 / 0.055), rgb(255 255 255 / 0.075));
+  --color-fill-hover: light-dark(rgb(0 0 0 / 0.1), rgb(255 255 255 / 0.13));
+  --color-line: light-dark(#dedede, #2c2c2c);
+  /* Edges of fields: 3:1 against the background. */
+  --color-field: light-dark(#8a8a8a, #707070);
+  --color-text: light-dark(#161616, #ededed);
+  --color-muted: light-dark(#595959, #a6a6a6);
+  --color-primary: light-dark(#1c1c1c, #ededed);
+  --color-primary-hover: light-dark(#383838, #ffffff);
+  --color-on-primary: light-dark(#ffffff, #161616);
+  --color-scrim: light-dark(rgb(0 0 0 / 0.3), rgb(0 0 0 / 0.6));
+  --color-brand: light-dark(#b90010, #e3162c);
+  --color-mark: #d4001a;
+  --color-good: light-dark(#136b43, #62c993);
+  --color-good-fill: light-dark(#e0efe6, #15291e);
+  --color-warn: light-dark(#8f4700, #f0a857);
+  --color-warn-fill: light-dark(#f8e9d6, #33240f);
+  /* High severity. A graphic, so 3:1 is enough. */
+  --color-high: light-dark(#cc5f00, #f0a857);
+  --color-code-name: light-dark(#1a5a94, #8dbdeb);
+  --color-code-value: light-dark(#7a3b92, #d0a8e6);
 
   --radius-*: initial;
-  --font-sans: system-ui, sans-serif;
-  --font-mono: ui-monospace, 'SF Mono', SFMono-Regular, Menlo, Consolas, monospace;
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 10px;
+  --radius-xl: 14px;
+
+  --shadow-*: initial;
+  --shadow-key: 0 0 0 0.5px rgb(0 0 0 / 0.12), 0 1px 2px rgb(0 0 0 / 0.12);
+  --shadow-float:
+    0 0 0 1px light-dark(rgb(0 0 0 / 0.08), rgb(255 255 255 / 0.1)), 0 4px 10px rgb(0 0 0 / 0.08),
+    0 16px 36px rgb(0 0 0 / 0.18);
+
+  --font-sans: 'Hanken Grotesk Variable', 'Hanken Fallback', system-ui, sans-serif;
+  --font-mono: 'Commit Mono Variable', 'Commit Fallback', ui-monospace, monospace;
 
   --text-xs: 0.6875rem;
   --text-xs--line-height: 1rem;
@@ -29,6 +77,10 @@
   --text-base--line-height: 1.25rem;
   --text-lg: 0.9375rem;
   --text-lg--line-height: 1.375rem;
+  --text-xl: 1.375rem;
+  --text-xl--line-height: 1.75rem;
+  --text-figure: 1.5rem;
+  --text-figure--line-height: 1.75rem;
 }
 
 @layer base {
@@ -41,6 +93,9 @@
     &:has(> head > meta[name='color-scheme'][content='light']) {
       color-scheme: light;
     }
+    &:has([data-modal]) {
+      overflow: hidden;
+    }
   }
 
   *,
@@ -52,29 +107,36 @@
   body {
     background: var(--color-bg);
     color: var(--color-text);
+    font-family: var(--font-sans);
     font-size: var(--text-base);
+    font-variant-numeric: tabular-nums;
     line-height: var(--text-base--line-height);
-    accent-color: var(--color-accent);
+    -webkit-font-smoothing: antialiased;
+    accent-color: var(--color-primary);
+  }
+
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
   }
 
   :focus-visible {
-    outline: 2px solid var(--color-accent);
-    outline-offset: 1px;
+    outline: 2px solid var(--color-text);
+    outline-offset: 2px;
   }
 
   ::selection {
-    background: var(--color-accent);
-    color: var(--color-on-accent);
+    background: light-dark(#cfe0f2, #2e4a66);
   }
 
   button,
   select,
-  summary,
-  label:has(input[type='checkbox']) {
-    cursor: pointer;
-  }
-  button:disabled {
+  summary {
     cursor: default;
+  }
+  a[href] {
+    cursor: pointer;
   }
 
   ::placeholder {
@@ -86,7 +148,8 @@
   @media (pointer: coarse) {
     input,
     select,
-    textarea {
+    textarea,
+    .code-under {
       font-size: 16px !important;
     }
   }
@@ -108,6 +171,10 @@
     width: calc(var(--w) * var(--z) * 1px);
     height: calc(var(--h) * var(--z) * 1px);
   }
+  /* Where the other page has content that this one does not. */
+  .gap-strip {
+    background-image: repeating-linear-gradient(135deg, transparent 0 7px, var(--color-line) 7px 8px);
+  }
   .slice {
     overflow: hidden;
   }
@@ -123,83 +190,127 @@
     image-rendering: pixelated;
   }
 
+  /* Red between white and black: one of the three stands out on any screenshot. */
   .box {
     min-width: 6px;
     min-height: 6px;
     border: 1px solid var(--color-mark);
-    box-shadow: 0 0 0 1px rgb(255 255 255 / 0.75);
+    border-radius: 2px;
+    box-shadow:
+      0 0 0 1px rgb(255 255 255 / 0.85),
+      0 0 0 1.5px rgb(0 0 0 / 0.35);
   }
   .box:hover {
-    background: rgb(185 0 16 / 0.08);
+    background: rgb(212 0 26 / 0.08);
   }
   .box[aria-pressed='true'] {
-    outline: 2px solid var(--color-mark);
-    outline-offset: 1px;
-    box-shadow: 0 0 0 5px rgb(255 255 255 / 0.85);
+    outline: 1px solid var(--color-mark);
+    outline-offset: 0;
+    box-shadow:
+      0 0 0 2.5px #fff,
+      0 0 0 3.5px rgb(0 0 0 / 0.4);
   }
   .box:focus-visible {
     outline: 3px solid var(--color-mark);
-    outline-offset: 1px;
-    box-shadow: 0 0 0 6px #fff;
+    outline-offset: 0;
+    box-shadow:
+      0 0 0 5px #fff,
+      0 0 0 6.5px #000;
+  }
+  .mark {
+    border: 1px solid var(--color-mark);
+    border-radius: 2px;
+    outline: 1px solid rgb(255 255 255 / 0.6);
+    opacity: 0.75;
+  }
+  .mark-dashed {
+    border: 2px dashed var(--color-mark);
+    border-radius: 2px;
+    outline: 1px solid rgb(255 255 255 / 0.85);
   }
   .box-label {
     position: absolute;
     left: -1px;
-    bottom: 100%;
+    bottom: calc(100% + 1px);
     min-width: 16px;
     padding-inline: 4px;
+    border-radius: 3px;
     background: #fff;
-    border: 1px solid var(--color-mark);
+    box-shadow: 0 0 0 1px var(--color-mark);
     color: var(--color-mark);
-    font: 600 10px/14px var(--font-mono);
+    font: 650 10px/14px var(--font-sans);
+    font-variant-numeric: tabular-nums;
     text-align: center;
   }
   /* At the very top of the page there is no room above the box. */
   .box[data-top='true'] > .box-label {
     bottom: auto;
-    top: -1px;
+    top: 0;
+    left: 0;
   }
   .box[aria-pressed='true'] > .box-label {
+    bottom: calc(100% + 4px);
     background: var(--color-mark);
+    box-shadow: 0 0 0 1px #fff;
     color: #fff;
   }
-
-  .dialog {
-    margin: auto;
-    max-width: min(30rem, calc(100vw - 2rem));
-    width: 100%;
-    border: 1px solid var(--color-control);
-    background: var(--color-bg);
-    color: var(--color-text);
-    overscroll-behavior: contain;
-  }
-  .dialog::backdrop {
-    background: rgb(0 0 0 / 0.5);
+  .box[aria-pressed='true'][data-top='true'] > .box-label {
+    bottom: auto;
   }
 
-  .menu {
-    position: absolute;
-    inset: auto;
-    margin: 4px 0;
-    border: 1px solid var(--color-control);
-    background: var(--color-bg);
-    color: var(--color-text);
+  /* Long lists: rows out of sight are not laid out. */
+  .finding-row {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 62px;
   }
-  @supports (position-area: block-end) {
-    .menu {
-      position-area: block-end span-inline-start;
-      position-try-fallbacks: flip-inline, flip-block;
-    }
+
+  /* An invisible textarea over the coloured text: both must wrap in the same places. */
+  .code-under,
+  .code-over {
+    grid-area: 1 / 1;
+    padding: 10px 36px 10px 12px;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    line-height: 19px;
+    font-variant-ligatures: none;
+    letter-spacing: 0;
+    tab-size: 2;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  .code-over {
+    resize: none;
+    overflow: hidden;
+    background: transparent;
+    color: transparent;
+    caret-color: var(--color-text);
+    outline: none;
+  }
+  .code-over::placeholder {
+    color: var(--color-muted);
   }
 
   @media (prefers-reduced-motion: no-preference) {
     .running {
       animation: running 1.2s steps(2, jump-none) infinite;
     }
+    .floating[data-state='open'],
+    .floating[data-state='delayed-open'] {
+      animation: appear 120ms cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    [data-chevron] {
+      transition: rotate 120ms cubic-bezier(0.16, 1, 0.3, 1);
+    }
   }
   @keyframes running {
     50% {
       opacity: 0.35;
+    }
+  }
+  @keyframes appear {
+    from {
+      opacity: 0;
+      scale: 0.98;
     }
   }
 }

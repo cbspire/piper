@@ -11,7 +11,6 @@ export function formatSimilarity(value: number): string {
 
 export const formatPercent = (value: number) => `${Math.round(value * 100)}%`
 
-/** CSS px with at most one decimal. */
 /** "body#top.home.page" as "body#top": the tag with its id, or else its first class. */
 export function shortStep(step: string): string {
   const name = String.raw`(?:\\.|[\w-]|[^\x00-\x7f])+`
@@ -20,6 +19,20 @@ export function shortStep(step: string): string {
   return tag + (mark?.[0] ?? '') || step
 }
 
+/** The last element of a selector, short enough for one line. */
+export const shortSelector = (selector: string) => shortStep(selector.split(/\s*>\s*/).at(-1) ?? selector)
+
+/** "−66%" for a number that went down to a third. */
+export function formatChange(before: number, after: number): string {
+  if (before === after) return '0%'
+  if (!before) return `+${formatInt(after)}`
+  const change = (after - before) / before
+  // Never "−100%" while something is left.
+  const percent = after > 0 && change < -0.99 ? 99 : Math.max(1, Math.round(Math.abs(change) * 100))
+  return `${change < 0 ? '−' : '+'}${formatInt(percent)}%`
+}
+
+/** CSS px with at most one decimal. */
 export const px = (n: number) => String(Math.round(n * 10) / 10)
 
 export function formatDuration(ms: number): string {

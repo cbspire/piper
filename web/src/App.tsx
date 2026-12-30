@@ -1,15 +1,18 @@
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { api, ApiError, onUnauthorized } from './api/client'
 import type { Health } from './api/types'
 import { Header } from './components/Header'
-import { Help } from './components/Help'
-import { Button, Notice } from './components/ui'
+import { Alert } from './components/ui/alert'
+import { Button } from './components/ui/button'
+import { TooltipProvider } from './components/ui/tooltip'
 import { useAnnouncement } from './lib/announce'
 import { useKeys } from './lib/hooks'
 import { navigate, parseRoute, usePath } from './lib/router'
 import { Home } from './screens/Home'
 import { Token } from './screens/Token'
 import { Workspace } from './workspace/Workspace'
+
+const Help = lazy(() => import('./components/Help'))
 
 export function App() {
   const route = parseRoute(usePath())
@@ -46,7 +49,7 @@ export function App() {
   const comparison = route.name === 'comparison'
 
   return (
-    <>
+    <TooltipProvider delayDuration={400} skipDelayDuration={200}>
       <div aria-live="polite" className="sr-only">
         {message}
       </div>
@@ -66,25 +69,28 @@ export function App() {
         <>
           <Header onHelp={openHelp} />
           {error ? (
-            <main className="mx-auto max-w-5xl p-4">
-              <Notice role="alert">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  {error}
-                  <Button onClick={() => setAttempt((n) => n + 1)}>Retry</Button>
-                </div>
-              </Notice>
+            <main className="mx-auto w-full max-w-xl px-4 pt-[14vh]">
+              <h1 className="mb-3 text-xl font-semibold">Piper cannot be reached</h1>
+              <Alert role="alert" action={<Button onClick={() => setAttempt((n) => n + 1)}>Retry</Button>}>
+                {error}
+              </Alert>
             </main>
           ) : route.name === 'home' ? (
             <Home health={health} />
           ) : (
-            <main className="mx-auto max-w-5xl p-4">
-              <h1 className="mb-3 text-lg font-semibold">Page not found</h1>
+            <main className="mx-auto w-full max-w-xl px-4 pt-[14vh]">
+              <h1 className="mb-1 text-xl font-semibold">Page not found</h1>
+              <p className="mb-5 text-muted">Nothing is stored at this address.</p>
               <Button onClick={() => navigate('/')}>New comparison</Button>
             </main>
           )}
         </>
       )}
-      {help && <Help onClose={() => setHelp(false)} />}
-    </>
+      {help && (
+        <Suspense>
+          <Help onClose={() => setHelp(false)} />
+        </Suspense>
+      )}
+    </TooltipProvider>
   )
 }

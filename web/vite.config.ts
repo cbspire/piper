@@ -14,6 +14,7 @@ export default defineConfig({
     // light-dark() is used as is; the content security policy allows no data: URL.
     cssTarget: ['chrome123', 'safari17.5', 'firefox128'],
     assetsInlineLimit: 0,
+    chunkSizeWarningLimit: 600,
   },
   test: {
     environment: 'jsdom',

@@ -29,18 +29,8 @@ beforeEach(() => {
   }
   Object.defineProperty(HTMLElement.prototype, 'clientWidth', { configurable: true, get: () => 720 })
   Object.defineProperty(HTMLElement.prototype, 'clientHeight', { configurable: true, get: () => 600 })
-  HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) {
-    this.open = true
-  }
-  HTMLDialogElement.prototype.close ??= function (this: HTMLDialogElement) {
-    this.open = false
-    this.dispatchEvent(new Event('close'))
-  }
-  // jsdom's selector engine may not know :popover-open.
-  const query = Document.prototype.querySelector
-  vi.spyOn(document, 'querySelector').mockImplementation((selector: string) =>
-    selector === ':popover-open' ? null : query.call(document, selector),
-  )
+  Element.prototype.hasPointerCapture = () => false
+  Element.prototype.releasePointerCapture = () => {}
 })
 
 afterEach(() => {

@@ -1,10 +1,22 @@
-import { Search, TriangleAlert } from 'lucide-react'
-import { memo, useEffect, useRef, useState, type KeyboardEvent, type ReactNode, type Ref } from 'react'
+import { ChevronDown, ListFilter, Search, TriangleAlert } from 'lucide-react'
+import { memo, useEffect, useRef, type KeyboardEvent, type ReactNode, type Ref } from 'react'
 import type { Category, Finding, Report, Severity } from '../api/types'
-import { CauseIcon, cx, Select, SeverityIcon } from '../components/ui'
-import { CATEGORIES, countFilters, SEVERITIES, type Filters } from '../lib/filters'
+import { CauseIcon, SeverityIcon, TextLink } from '../components/marks'
+import { Button } from '../components/ui/button'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuTrigger,
+} from '../components/ui/dropdown-menu'
+import { CONTROL, NativeSelect } from '../components/ui/field'
+import { Popover, PopoverContent, PopoverTrigger } from '../components/ui/popover'
+import { cn } from '../lib/cn'
+import { CATEGORIES, countFilters, NO_FILTERS, SEVERITIES, type Filters } from '../lib/filters'
 import {
   CATEGORY_LABEL,
+  formatChange,
   formatDateTime,
   formatDuration,
   formatInt,
@@ -16,10 +28,12 @@ import {
 } from '../lib/format'
 import type { Selection } from './geometry'
 
-type Tab = 'findings' | 'unmatched' | 'code' | 'raw' | 'capture'
+export type ListName = 'findings' | 'unmatched' | 'code' | 'raw' | 'capture'
 
 interface Props {
   report: Report
+  list: ListName
+  onList: (list: ListName) => void
   visible: Finding[]
   filters: Filters
   onFilters: (filters: Filters) => void
@@ -33,96 +47,78 @@ interface Props {
 export const isClean = (report: Report) => report.regions.length === 0 && report.findings.length === 0
 
 export function Sidebar(props: Props) {
-  const { report } = props
-  const [tab, setTab] = useState<Tab>('findings')
-  const tabs: { value: Tab; label: string; count?: number; title?: string }[] = [
+  const { report, list, onList } = props
+  if (isClean(report)) return <Clean report={report} />
+  const lists: { value: ListName; label: string; count?: number }[] = [
     { value: 'findings', label: 'Differences', count: report.findings.length },
-    { value: 'unmatched', label: 'Unmatched', count: report.unmatched.length },
-    { value: 'code', label: 'Code', title: 'Differences in code only', count: report.implementation.length },
+    { value: 'unmatched', label: 'Unmatched elements', count: report.unmatched.length },
+    { value: 'code', label: 'Code only', count: report.implementation.length },
     {
       value: 'raw',
-      label: 'Raw',
-      title: 'All pixel regions and suppressed differences',
+      label: 'Raw pixel data',
       count: report.regions.length + (report.suppressedTotal ?? report.suppressed?.length ?? 0),
     },
-    { value: 'capture', label: 'Capture' },
+    { value: 'capture', label: 'Capture details' },
   ]
-  if (isClean(report)) return <Clean report={report} />
-
-  const keys = (event: KeyboardEvent) => {
-    const step = { ArrowRight: 1, ArrowLeft: -1 }[event.key]
-    if (!step) return
-    event.preventDefault()
-    const next = tabs[(tabs.findIndex((t) => t.value === tab) + step + tabs.length) % tabs.length]
-    if (!next) return
-    setTab(next.value)
-    document.getElementById(`tab-${next.value}`)?.focus()
-  }
+  const current = lists.find((l) => l.value === list)
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div
-        role="tablist"
-        aria-label="Report"
-        onKeyDown={keys}
-        className="flex h-10 shrink-0 overflow-x-auto overflow-y-hidden border-b px-0.5"
-      >
-        {tabs.map((t) => (
-          <button
-            key={t.value}
-            id={`tab-${t.value}`}
-            type="button"
-            role="tab"
-            title={t.title}
-            aria-selected={tab === t.value}
-            aria-controls="report-panel"
-            tabIndex={tab === t.value ? 0 : -1}
-            onClick={() => setTab(t.value)}
-            className={cx(
-              'relative flex flex-col items-start justify-center px-1.5 text-sm/4 whitespace-nowrap focus-visible:-outline-offset-2',
-              tab === t.value
-                ? 'font-medium after:absolute after:inset-x-1.5 after:bottom-0 after:h-0.5 after:bg-accent'
-                : 'text-muted hover:text-text',
-            )}
+      <div className="flex h-9 shrink-0 items-center gap-1 pr-3 pl-2">
+        <h2 className="contents">
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="ghost" className="min-w-0 shrink px-2 text-lg font-semibold">
+                <span className="truncate">{current?.label}</span>
+                {current?.count !== undefined && (
+                  <span className="text-base font-normal text-muted">{formatInt(current.count)}</span>
+                )}
+                <ChevronDown size={14} aria-hidden className="text-muted" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start" className="w-56">
+              <DropdownMenuRadioGroup value={list} onValueChange={(v) => onList(v as ListName)}>
+                {lists.map((l) => (
+                  <DropdownMenuRadioItem key={l.value} value={l.value}>
+                    {l.label}
+                    {l.count !== undefined && <span className="text-muted">{formatInt(l.count)}</span>}
+                  </DropdownMenuRadioItem>
+                ))}
+              </DropdownMenuRadioGroup>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </h2>
+        <span className="flex-1" />
+        {report.warnings.length > 0 && (
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label={`${plural(report.warnings.length, 'warning')}, show the capture details`}
+            title={plural(report.warnings.length, 'warning')}
+            onClick={() => onList('capture')}
+            className="text-warn"
           >
-            <span>
-              {t.label}
-              {t.value === 'capture' && report.warnings.length > 0 && (
-                <TriangleAlert
-                  size={12}
-                  role="img"
-                  aria-label="has warnings"
-                  className="ml-1 inline align-[-1px] text-text"
-                />
-              )}
-            </span>{' '}
-            {t.count !== undefined && <span className="font-mono text-xs text-muted">{t.count}</span>}
-          </button>
-        ))}
-      </div>
-      <div
-        id="report-panel"
-        role="tabpanel"
-        aria-labelledby={`tab-${tab}`}
-        className="flex min-h-0 flex-1 flex-col"
-      >
-        {tab === 'findings' && <Findings {...props} />}
-        {tab === 'unmatched' && <Unmatched {...props} />}
-        {tab === 'code' && <CodeOnly {...props} />}
-        {tab === 'raw' && <Raw {...props} />}
-        {tab === 'capture' && (
-          <div className="min-h-0 flex-1 overflow-auto">
-            <Capture report={report} />
-          </div>
+            <TriangleAlert size={14} strokeWidth={1.75} aria-hidden />
+          </Button>
         )}
+        <p className="shrink-0 text-muted">{formatSimilarity(report.summary.similarity)} similar</p>
       </div>
+      {list === 'findings' && <Findings {...props} />}
+      {list === 'unmatched' && <Unmatched {...props} />}
+      {list === 'code' && <CodeOnly {...props} />}
+      {list === 'raw' && <Raw {...props} />}
+      {list === 'capture' && (
+        <div className="min-h-0 flex-1 overflow-auto px-4 pt-2">
+          <Capture report={report} />
+        </div>
+      )}
     </div>
   )
 }
 
 function Clean({ report }: { report: Report }) {
   return (
-    <div className="h-full overflow-auto">
-      <div className="border-b p-3">
+    <div className="h-full overflow-auto px-4 pt-1">
+      <div className="mb-6">
         <h2 className="text-lg font-semibold">No visual differences</h2>
         <p className="mt-1 text-muted">
           {formatInt(report.summary.comparedPixels)} pixels compared, color threshold{' '}
@@ -135,9 +131,9 @@ function Clean({ report }: { report: Report }) {
   )
 }
 
-function Findings({ report, visible, filters, onFilters, selection, onSelect, onPreview, searchRef }: Props) {
+function FilterMenu({ report, filters, onFilters }: Pick<Props, 'report' | 'filters' | 'onFilters'>) {
   const counts = countFilters(report.findings, filters)
-  const selectedId = selection?.kind === 'finding' ? selection.id : null
+  const active = filters.severities.length + (filters.category ? 1 : 0)
   const toggle = (severity: Severity) =>
     onFilters({
       ...filters,
@@ -146,42 +142,21 @@ function Findings({ report, visible, filters, onFilters, selection, onSelect, on
         : [...filters.severities, severity],
     })
   return (
-    <>
-      <div className="shrink-0 space-y-2 border-b p-2">
-        <div className="flex gap-2">
-          <div className="relative min-w-0 flex-1">
-            <Search size={13} aria-hidden className="absolute top-2 left-2 text-muted" />
-            <input
-              ref={searchRef}
-              type="search"
-              aria-label="Search differences"
-              placeholder="Search"
-              value={filters.query}
-              onChange={(e) => onFilters({ ...filters, query: e.target.value })}
-              onKeyDown={(e) => {
-                if (e.key !== 'Escape') return
-                e.preventDefault()
-                if (filters.query) onFilters({ ...filters, query: '' })
-                else e.currentTarget.blur()
-              }}
-              className="h-7 w-full border border-control bg-bg pr-1 pl-7"
-            />
-          </div>
-          <Select
-            aria-label="Category"
-            value={filters.category}
-            onChange={(e) => onFilters({ ...filters, category: e.target.value as Category | '' })}
-            className="w-32!"
-          >
-            <option value="">All types ({counts.allCategories})</option>
-            {CATEGORIES.filter((c) => counts.categories[c] > 0 || c === filters.category).map((c) => (
-              <option key={c} value={c}>
-                {CATEGORY_LABEL[c]} ({counts.categories[c]})
-              </option>
-            ))}
-          </Select>
-        </div>
-        <div role="group" aria-label="Severity" className="grid grid-cols-4">
+    <Popover>
+      <PopoverTrigger asChild>
+        <Button
+          variant={active ? 'secondary' : 'ghost'}
+          size="icon"
+          aria-label={active ? `Filter, ${active} active` : 'Filter'}
+          title="Filter"
+          className="h-8 w-auto min-w-8 px-2"
+        >
+          <ListFilter size={15} strokeWidth={1.75} aria-hidden />
+          {active > 0 && active}
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent aria-label="Filter">
+        <div role="group" aria-label="Severity" className="grid grid-cols-2 gap-1">
           {SEVERITIES.map((s) => {
             const pressed = filters.severities.includes(s)
             return (
@@ -191,42 +166,107 @@ function Findings({ report, visible, filters, onFilters, selection, onSelect, on
                 aria-pressed={pressed}
                 aria-label={`${SEVERITY_LABEL[s]}, ${counts.severities[s]}`}
                 onClick={() => toggle(s)}
-                className={cx(
-                  'relative -ml-px flex h-6 items-center justify-center gap-1 border border-control text-xs first:ml-0 focus-visible:z-10',
-                  pressed ? 'bg-hover font-semibold' : 'hover:bg-hover',
-                  !counts.severities[s] && !pressed && 'text-muted',
-                )}
+                className="flex h-7 items-center gap-2 rounded-md px-2 hover:bg-fill aria-pressed:bg-fill-hover aria-pressed:font-medium"
               >
                 <SeverityIcon severity={s} />
-                {s === 'medium' ? 'Med' : SEVERITY_LABEL[s]}
-                <span className="font-mono">{counts.severities[s]}</span>
+                {SEVERITY_LABEL[s]}
+                <span className="ml-auto font-normal text-muted">{counts.severities[s]}</span>
               </button>
             )
           })}
         </div>
-      </div>
-      {report.combinedFix && (
-        <button
-          type="button"
-          aria-current={selection?.kind === 'combined' || undefined}
-          onClick={() => onSelect({ kind: 'combined' })}
-          className={cx(
-            'flex shrink-0 items-baseline justify-between gap-2 border-b px-2 py-1.5 text-left focus-visible:-outline-offset-2',
-            selection?.kind === 'combined' ? 'bg-text text-bg' : 'hover:bg-hover',
-          )}
+        <NativeSelect
+          aria-label="Category"
+          value={filters.category}
+          onChange={(e) => onFilters({ ...filters, category: e.target.value as Category | '' })}
+          className="mt-3"
         >
-          <span>Combined fix, {plural(report.combinedFix.findings.length, 'finding')}</span>
-          <span className="font-mono text-sm">
-            {formatInt(report.combinedFix.beforePixels)} → {formatInt(report.combinedFix.afterPixels)} px
-          </span>
-        </button>
+          <option value="">All types ({counts.allCategories})</option>
+          {CATEGORIES.filter((c) => counts.categories[c] > 0 || c === filters.category).map((c) => (
+            <option key={c} value={c}>
+              {CATEGORY_LABEL[c]} ({counts.categories[c]})
+            </option>
+          ))}
+        </NativeSelect>
+        <Button
+          disabled={!active}
+          onClick={() => onFilters({ ...NO_FILTERS, query: filters.query })}
+          className="mt-3 w-full"
+        >
+          Clear
+        </Button>
+      </PopoverContent>
+    </Popover>
+  )
+}
+
+/** The arrow keys move through a list; Tab leaves it. */
+function moveFocus(event: KeyboardEvent<HTMLElement>) {
+  const step = { ArrowDown: 1, ArrowUp: -1 }[event.key]
+  const buttons = [...event.currentTarget.querySelectorAll('button')]
+  const index = buttons.indexOf(document.activeElement as HTMLButtonElement)
+  const next = step === undefined || index < 0 ? undefined : buttons[index + step]
+  if (!next) return
+  event.preventDefault()
+  next.focus()
+}
+
+function Findings({ report, visible, filters, onFilters, selection, onSelect, onPreview, searchRef }: Props) {
+  const selectedId = selection?.kind === 'finding' ? selection.id : null
+  const combined = report.combinedFix
+  return (
+    <>
+      <div className="flex shrink-0 gap-1.5 px-3 pt-1 pb-2">
+        <div className="relative min-w-0 flex-1">
+          <Search size={14} aria-hidden className="absolute top-2.25 left-2.5 text-muted" />
+          <input
+            ref={searchRef}
+            type="search"
+            aria-label="Search differences"
+            placeholder="Search"
+            value={filters.query}
+            onChange={(e) => onFilters({ ...filters, query: e.target.value })}
+            onKeyDown={(e) => {
+              if (e.key !== 'Escape') return
+              e.preventDefault()
+              if (filters.query) onFilters({ ...filters, query: '' })
+              else e.currentTarget.blur()
+            }}
+            className={cn(CONTROL, 'h-8 pr-1.5 pl-8')}
+          />
+        </div>
+        <FilterMenu report={report} filters={filters} onFilters={onFilters} />
+      </div>
+      {combined && (
+        <div className="shrink-0 px-2 pb-1">
+          <button
+            type="button"
+            aria-current={selection?.kind === 'combined' || undefined}
+            onClick={() => onSelect({ kind: 'combined' })}
+            className="flex w-full items-baseline justify-between gap-3 rounded-md bg-good-fill px-2 py-1.5 text-left aria-[current]:ring-1 aria-[current]:ring-good"
+          >
+            <span>
+              <span className="block font-medium">Combined fix</span>
+              <span className="block text-sm">{plural(combined.findings.length, 'finding')}</span>
+            </span>
+            <span className="text-right">
+              <span className="block font-medium">
+                {formatChange(combined.beforePixels, combined.afterPixels)}
+              </span>
+              <span className="block text-sm">
+                {formatInt(combined.beforePixels)} → {formatInt(combined.afterPixels)} px
+              </span>
+            </span>
+          </button>
+        </div>
       )}
       {visible.length ? (
-        <ol aria-label="Differences" className="min-h-0 flex-1 overflow-auto">
+        <ol aria-label="Differences" onKeyDown={moveFocus} className="min-h-0 flex-1 overflow-auto px-2 pb-2">
           {visible.map((f) => (
             <FindingRow
               key={f.id}
               finding={f}
+              total={report.summary.changedPixels}
               selected={f.id === selectedId}
               onSelect={onSelect}
               onPreview={onPreview}
@@ -234,17 +274,10 @@ function Findings({ report, visible, filters, onFilters, selection, onSelect, on
           ))}
         </ol>
       ) : (
-        <div className="p-3">
+        <div className="px-4 py-2 text-muted">
           {report.findings.length ? (
             <>
-              <p className="mb-2">No difference matches the filters.</p>
-              <button
-                type="button"
-                className="underline"
-                onClick={() => onFilters({ query: '', severities: [], category: '' })}
-              >
-                Clear filters
-              </button>
+              No difference matches. <TextLink onClick={() => onFilters(NO_FILTERS)}>Clear filters</TextLink>
             </>
           ) : (
             <p>
@@ -258,7 +291,8 @@ function Findings({ report, visible, filters, onFilters, selection, onSelect, on
   )
 }
 
-const ROW = 'flex w-full gap-2 border-b px-2 py-1.5 text-left focus-visible:-outline-offset-2'
+const ROW =
+  'flex w-full rounded-md px-2 py-1.5 text-left hover:bg-fill focus-visible:-outline-offset-2 aria-[current]:bg-fill-hover'
 
 function useVisible(selected: boolean) {
   const ref = useRef<HTMLButtonElement>(null)
@@ -268,13 +302,21 @@ function useVisible(selected: boolean) {
   return ref
 }
 
+/** Share of all the changed pixels that the cause accounts for. */
+function share(f: Finding, total: number): string {
+  const value = total > 0 ? Math.min(1, (f.impact ?? f.changedPixels) / total) : 0
+  return value > 0 && value < 0.01 ? '<1%' : `${Math.round(value * 100)}%`
+}
+
 const FindingRow = memo(function FindingRow({
   finding: f,
+  total,
   selected,
   onSelect,
   onPreview,
 }: {
   finding: Finding
+  total: number
   selected: boolean
   onPreview: (id: string | null) => void
   onSelect: (selection: Selection) => void
@@ -282,7 +324,7 @@ const FindingRow = memo(function FindingRow({
   const ref = useVisible(selected)
   const count = 1 + (f.occurrences?.length ?? 0)
   return (
-    <li>
+    <li className="finding-row">
       <button
         ref={ref}
         type="button"
@@ -292,30 +334,34 @@ const FindingRow = memo(function FindingRow({
         onPointerLeave={() => onPreview(null)}
         onFocus={(e) => e.currentTarget.matches(':focus-visible') && onPreview(f.id)}
         onBlur={() => onPreview(null)}
-        className={cx(
-          ROW,
-          selected ? 'bg-text text-bg [&_.text-muted]:text-bg [&_svg]:text-bg' : 'hover:bg-hover',
-        )}
+        className={cn(ROW, 'gap-2')}
       >
-        <span className="w-5 shrink-0 pt-px text-right font-mono text-sm text-muted">
+        {/* The same tag as on the page. */}
+        <span
+          className={cn(
+            'mt-px h-4.5 min-w-6 shrink-0 rounded-sm px-1 text-center text-xs leading-4.5 font-semibold',
+            selected ? 'bg-mark text-white' : 'text-muted',
+          )}
+        >
           {f.id.replace(/^f/, '')}
         </span>
-        <span className="flex shrink-0 pt-[5px]">
-          <SeverityIcon severity={f.severity} />
-          <span className="sr-only">{SEVERITY_LABEL[f.severity]}.</span>
-        </span>
         <span className="min-w-0 flex-1">
-          <span className="line-clamp-2 break-words">{f.title}</span>
-          <span className="flex gap-1.5 text-sm text-muted">
-            <span>{CATEGORY_LABEL[f.category]}</span>
-            {count > 1 && <span>×{count}</span>}
-            <span className="truncate font-mono text-xs leading-4.5">
-              {f.target?.selector ?? f.reference?.selector}
+          <span className="flex gap-3">
+            <span className="line-clamp-2 min-w-0 flex-1 leading-4.5 font-medium wrap-break-word">
+              {f.title}
+            </span>
+            <span className="shrink-0 text-right leading-4.5" title="Share of the changed pixels">
+              {share(f, total)}
             </span>
           </span>
-        </span>
-        <span className="flex pt-[3px]">
-          <CauseIcon status={f.cause.status} />
+          <span className="mt-0.5 flex h-4 items-center gap-1.5 text-sm text-muted">
+            <SeverityIcon severity={f.severity} />
+            <span className="sr-only">{SEVERITY_LABEL[f.severity]}.</span>
+            {CATEGORY_LABEL[f.category]}
+            {count > 1 && <span>×{count}</span>}
+            <span className="flex-1" />
+            <CauseIcon status={f.cause.status} />
+          </span>
         </span>
       </button>
     </li>
@@ -341,27 +387,28 @@ function SimpleRow({
         type="button"
         aria-current={selected || undefined}
         onClick={onClick}
-        className={cx(ROW, 'block!', selected ? 'bg-text text-bg [&_.text-muted]:text-bg' : 'hover:bg-hover')}
+        className={cn(ROW, 'block')}
       >
-        <span className="line-clamp-2 break-words">{title}</span>
-        {detail && <span className="block truncate font-mono text-xs text-muted">{detail}</span>}
+        <span className="line-clamp-2 wrap-break-word">{title}</span>
+        {detail && <span className="block truncate text-sm text-muted">{detail}</span>}
       </button>
     </li>
   )
 }
 
 const Scope = ({ children }: { children: ReactNode }) => (
-  <p className="shrink-0 border-b px-2 py-1.5 text-sm text-muted">{children}</p>
+  <p className="shrink-0 px-4 pt-0.5 pb-2 text-sm text-muted">{children}</p>
 )
+const HEADING = 'px-2 pt-3 pb-1 font-semibold'
 
 function Unmatched({ report, selection, onSelect }: Props) {
   return (
     <>
       <Scope>Without a counterpart, only in the areas around the differences.</Scope>
       {report.unmatched.length === 0 ? (
-        <p className="p-3">None.</p>
+        <p className="px-4">None.</p>
       ) : (
-        <div className="min-h-0 flex-1 overflow-auto">
+        <div onKeyDown={moveFocus} className="min-h-0 flex-1 overflow-auto px-2 pb-2">
           {(['reference', 'target'] as const).map((side) => {
             const items = report.unmatched
               .map((u, index) => ({ u, index }))
@@ -369,9 +416,9 @@ function Unmatched({ report, selection, onSelect }: Props) {
             if (!items.length) return null
             return (
               <section key={side} aria-label={`Only in the ${side}`}>
-                <h2 className="border-b bg-surface px-2 py-1 text-sm font-medium">
-                  Only in the {side} <span className="font-mono text-muted">{items.length}</span>
-                </h2>
+                <h3 className={HEADING}>
+                  Only in the {side} <span className="font-normal text-muted">{items.length}</span>
+                </h3>
                 <ol>
                   {items.map(({ u, index }) => (
                     <SimpleRow
@@ -402,9 +449,9 @@ function CodeOnly({ report, selection, onSelect }: Props) {
     <>
       <Scope>Differ in code but not in pixels, only in the areas around the differences.</Scope>
       {report.implementation.length === 0 ? (
-        <p className="p-3">None.</p>
+        <p className="px-4">None.</p>
       ) : (
-        <ol className="min-h-0 flex-1 overflow-auto">
+        <ol onKeyDown={moveFocus} className="min-h-0 flex-1 overflow-auto px-2 pb-2">
           {report.implementation.map((note, index) => (
             <SimpleRow
               key={index}
@@ -431,18 +478,17 @@ function Raw({ report, selection, onSelect }: Props) {
     if (!all) return 'in no finding'
     return all.slice(0, 3).join(', ') + (all.length > 3 ? ` and ${all.length - 3} more` : '')
   }
-  const heading = 'border-b bg-surface px-2 py-1 text-sm font-medium'
   return (
     <>
       <Scope>For debugging. Select a row to outline it on the page.</Scope>
-      <div className="min-h-0 flex-1 overflow-auto">
+      <div onKeyDown={moveFocus} className="min-h-0 flex-1 overflow-auto px-2 pb-2">
         <section aria-label="Suppressed differences">
-          <h2 className={heading}>
+          <h3 className={HEADING}>
             Suppressed{' '}
-            <span className="font-mono text-muted">
+            <span className="font-normal text-muted">
               {total > suppressed.length ? `${suppressed.length} of ${total}` : total}
             </span>
-          </h2>
+          </h3>
           <ol>
             {suppressed.map((s, index) => (
               <SimpleRow
@@ -461,9 +507,9 @@ function Raw({ report, selection, onSelect }: Props) {
           </ol>
         </section>
         <section aria-label="Pixel regions">
-          <h2 className={heading}>
-            Pixel regions <span className="font-mono text-muted">{report.regions.length}</span>
-          </h2>
+          <h3 className={HEADING}>
+            Pixel regions <span className="font-normal text-muted">{report.regions.length}</span>
+          </h3>
           <ol>
             {report.regions.map((r, index) => {
               const rect = r.target ?? r.reference
@@ -474,7 +520,7 @@ function Raw({ report, selection, onSelect }: Props) {
                   onClick={() => onSelect({ kind: 'region', index })}
                   title={
                     <>
-                      <span className="font-mono text-sm">{r.id}</span> {formatInt(r.changedPixels)} px
+                      <span className="text-muted">{r.id}</span> {formatInt(r.changedPixels)} px
                       <span className="text-muted">, {ownersOf(r.id)}</span>
                     </>
                   }
@@ -493,18 +539,18 @@ function Capture({ report: r }: { report: Report }) {
   const o = r.options
   const seconds = (ns: number) => formatDuration(ns / 1e6)
   const rows = (items: [string, ReactNode][]) => (
-    <dl className="grid grid-cols-[7.5rem_minmax(0,1fr)] gap-x-2 gap-y-0.5 text-sm">
+    <dl className="grid grid-cols-[7rem_minmax(0,1fr)] gap-x-3 gap-y-1">
       {items.map(([label, value]) => (
         <div key={label} className="contents">
           <dt className="text-muted">{label}</dt>
-          <dd className="font-mono wrap-anywhere">{value}</dd>
+          <dd className="wrap-anywhere">{value}</dd>
         </div>
       ))}
     </dl>
   )
   const side = (name: string, s: Report['reference']) => (
-    <section className="border-b p-3">
-      <h3 className="mb-1 font-medium">{name}</h3>
+    <section className="mb-6">
+      <h3 className="mb-1.5 font-semibold">{name}</h3>
       {rows([
         ['URL', s.url],
         ...(s.finalUrl && s.finalUrl !== s.url
@@ -519,8 +565,8 @@ function Capture({ report: r }: { report: Report }) {
   return (
     <>
       {r.warnings.length > 0 && (
-        <section className="border-b p-3">
-          <h3 className="mb-1 font-medium">Warnings</h3>
+        <section className="mb-6">
+          <h3 className="mb-1.5 font-semibold">Warnings</h3>
           <ul className="list-disc space-y-1 pl-4">
             {r.warnings.map((w, i) => (
               <li key={i} className="break-words">
@@ -530,8 +576,8 @@ function Capture({ report: r }: { report: Report }) {
           </ul>
         </section>
       )}
-      <section className="border-b p-3">
-        <h3 className="mb-1 font-medium">Pixels</h3>
+      <section className="mb-6">
+        <h3 className="mb-1.5 font-semibold">Pixels</h3>
         {rows([
           ['Similarity', formatSimilarity(r.summary.similarity)],
           ['Without alignment', formatSimilarity(r.summary.rawSimilarity)],
@@ -544,8 +590,8 @@ function Capture({ report: r }: { report: Report }) {
       {side('Reference', r.reference)}
       {side('Target', r.target)}
       {!isClean(r) && (
-        <section className="border-b p-3">
-          <h3 className="mb-1 font-medium">Elements in the investigated areas</h3>
+        <section className="mb-6">
+          <h3 className="mb-1.5 font-semibold">Elements in the investigated areas</h3>
           {rows([
             ['Matched', formatInt(r.summary.matchedElements)],
             ['Only reference', formatInt(r.summary.unmatchedReference)],
@@ -554,8 +600,8 @@ function Capture({ report: r }: { report: Report }) {
           ])}
         </section>
       )}
-      <section className="p-3">
-        <h3 className="mb-1 font-medium">Environment</h3>
+      <section className="mb-6">
+        <h3 className="mb-1.5 font-semibold">Environment</h3>
         {rows([
           ['Viewport', `${viewportSize(o.viewport)}${o.viewport.mobile ? ' mobile' : ''}`],
           ['Color scheme', o.colorScheme],

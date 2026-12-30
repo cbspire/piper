@@ -25,7 +25,6 @@ export interface FormState {
   allowInternal: string
   userAgent: string
   verify: boolean
-  checkStability: boolean
   referenceHeaders: string
   referenceCookies: string
   targetHeaders: string
@@ -52,7 +51,6 @@ export const EMPTY_FORM: FormState = {
   allowInternal: '',
   userAgent: '',
   verify: false,
-  checkStability: false,
   referenceHeaders: '',
   referenceCookies: '',
   targetHeaders: '',
@@ -156,7 +154,6 @@ export function buildOptions(form: FormState): Partial<Options> {
     allowInternal: lines(form.allowInternal),
     userAgent: form.userAgent.trim(),
     verify: form.verify,
-    checkStability: form.checkStability,
   }
 }
 
@@ -239,7 +236,6 @@ export function formFrom(
     allowInternal: list(options.allowInternal),
     userAgent: options.userAgent ?? '',
     verify: options.verify ?? false,
-    checkStability: options.checkStability ?? false,
     rest: options,
   }
 }
@@ -255,7 +251,6 @@ export function countChanged(form: FormState): number {
     'allowInternal',
     'userAgent',
     'verify',
-    'checkStability',
     ...ADVANCED,
   ]
   return keys.filter((k) => form[k] !== EMPTY_FORM[k]).length

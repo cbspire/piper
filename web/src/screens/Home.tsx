@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { api } from '../api/client'
 import type { ComparisonRecord, Health, Project } from '../api/types'
-import { Notice } from '../components/ui'
+import { Alert } from '../components/ui/alert'
 import { formFrom } from '../lib/form'
 import { clearDraft, peekDraft } from '../lib/session'
 import { ComparisonForm } from './ComparisonForm'
@@ -50,12 +50,12 @@ export function Home({ health }: { health?: Health }) {
   }, [active, load])
 
   return (
-    <main className="mx-auto w-full max-w-5xl px-4 pt-5 pb-10">
+    <main className="mx-auto w-full max-w-[60rem] px-4 pt-[clamp(1rem,6vh,4rem)] pb-10">
       {health && !health.chromium && (
-        <div className="mb-4">
-          <Notice role="status">
+        <div className="mb-5">
+          <Alert role="status">
             Chromium was not found on the server. Comparisons cannot run until it is installed.
-          </Notice>
+          </Alert>
         </div>
       )}
       <ComparisonForm initial={initial} projects={projects} onProjects={setProjects} />
@@ -66,7 +66,7 @@ export function Home({ health }: { health?: Health }) {
         onError={setError}
         onRemoved={(id) => setRecords((r) => r?.filter((x) => x.id !== id))}
       />
-      {health && <p className="mt-6 text-sm text-muted">Piper {health.version}</p>}
+      {health && <p className="mt-8 text-sm text-muted">Piper {health.version}</p>}
     </main>
   )
 }

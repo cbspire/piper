@@ -39,16 +39,20 @@ func (e *Engine) checkStability(ctx context.Context, br browser, sides [2]*captu
 			cred = o.Target
 		}
 		first, again := sides[i], &capturedSide{name: sides[i].name, url: sides[i].url}
+		// Loading takes seconds: the first picture waits packed.
+		shot := pack(first.shot)
+		first.shot = nil
 		err := again.open(ctx, br, o, cred)
 		if again.sess != nil {
-			defer again.sess.Close()
+			again.sess.Close()
 		}
+		first.shot = shot.image()
 		if err != nil {
 			return fmt.Errorf("%s, second visit: %w", strings.ToLower(first.name), err)
 		}
 		dpr := o.Viewport.DPR
 		areas[i], lost[i], err = e.varying(ctx, first, again, imaging.Options{
-			Threshold: o.Threshold, AntiAliasing: o.AntiAliasing, MinRegionArea: o.MinRegionArea, Scale: dpr, SkipStudy: true,
+			Threshold: o.Threshold, AntiAliasing: o.AntiAliasing, MinRegionArea: o.MinRegionArea, Scale: dpr, SkipStudy: true, MaskOnly: true,
 			IgnoreReference: toDeviceAll(wholeTexts(first.page, first.page.Unstable), dpr),
 			IgnoreTarget:    toDeviceAll(wholeTexts(again.page, again.page.Unstable), dpr),
 			Hints:           anchorHints(first.page, again.page, dpr),

@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"image"
+	"maps"
 	"math"
 	"net/url"
 	"slices"
@@ -18,6 +19,7 @@ import (
 	"github.com/chromedp/cdproto/cdp"
 	"github.com/chromedp/cdproto/dom"
 	"github.com/chromedp/cdproto/domsnapshot"
+	"github.com/chromedp/cdproto/heapprofiler"
 
 	"github.com/cbspire/piper/internal/cssdiff"
 	"github.com/cbspire/piper/internal/model"
@@ -30,10 +32,58 @@ func (s *Session) Capture(ctx context.Context) (*model.Page, *image.NRGBA, error
 	ctx, done := s.operation(ctx)
 	defer done()
 
-	img, err := s.shoot(ctx)
+	img, err := s.shoot(ctx, nil)
 	if err != nil {
 		return nil, nil, err
 	}
+	seen := maps.Clone(s.remember().seen)
+	ix, p, err := s.document(ctx, true)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	first := newFingerprint(img)
+	second, err := s.shoot(ctx, &taken{img, seen})
+	if err != nil {
+		return nil, nil, err
+	}
+	changed := make([]bool, len(first.hash))
+	if second != img && !first.mark(newFingerprint(second), changed) {
+		s.warn("the page changed as a whole between two screenshots")
+	}
+	if s.early != nil && !first.mark(s.early, changed) {
+		s.warn("the page was still moving while it was being prepared")
+	}
+
+	s.captured, s.asked = ix, nil
+	p.CapturedAt, p.Unstable = time.Now(), first.areas(changed, s.viewport.DPR)
+	p.Warnings = s.pageWarnings()
+	s.collect(ctx)
+	return p, img, nil
+}
+
+// collect frees what the page and the questions about it left behind. A page
+// whose scripts stopped does not get to it by itself.
+func (s *Session) collect(ctx context.Context) {
+	defer s.browser.timings.Start("collect garbage")()
+	call(ctx, s, heapprofiler.CollectGarbage, cdp.Empty{}) // of no consequence if it fails
+}
+
+// Snapshot reads the document again without a picture, the names for
+// accessibility or what the page did in the meantime. Its nodes have the ids of
+// the last Capture, which stays the one that HitTest and Rules refer to.
+func (s *Session) Snapshot(ctx context.Context) (*model.Page, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	ctx, done := s.operation(ctx)
+	defer done()
+	_, p, err := s.document(ctx, false)
+	return p, err
+}
+
+// document reads the nodes of the page.
+func (s *Session) document(ctx context.Context, names bool) (*index, *model.Page, error) {
+	defer s.browser.timings.Start("read document")()
 	m, err := s.metrics(ctx)
 	if err != nil {
 		return nil, nil, err
@@ -61,33 +111,15 @@ func (s *Session) Capture(ctx context.Context) (*model.Page, *image.NRGBA, error
 	ix := buildIndex(&snap, tree, m.scale/s.snapshotUnit(&snap, info.Width), model.Rect{
 		W: float64(s.viewport.Width), H: math.Max(m.height*m.scale, float64(s.viewport.Height)),
 	})
-	if err := s.names(ctx, ix); err != nil {
-		return nil, nil, err
+	if names {
+		if err := s.names(ctx, ix); err != nil {
+			return nil, nil, err
+		}
 	}
-
-	first := newFingerprint(img)
-	second, err := s.shoot(ctx)
-	if err != nil {
-		return nil, nil, err
-	}
-	changed := make([]bool, len(first.hash))
-	if !first.mark(newFingerprint(second), changed) {
-		s.warn("the page changed as a whole between two screenshots")
-	}
-	if s.early != nil && !first.mark(s.early, changed) {
-		s.warn("the page was still moving while it was being prepared")
-	}
-
-	s.captured = ix
-	p := &model.Page{
+	return ix, &model.Page{
 		URL: s.url, FinalURL: info.URL, Title: strings.TrimSpace(info.Title), Viewport: s.viewport,
-		Width: m.width * m.scale, Height: m.height * m.scale,
-		CapturedAt: time.Now(), Browser: s.browser.version,
-		Nodes:    ix.nodes,
-		Unstable: first.areas(changed, s.viewport.DPR),
-	}
-	p.Warnings = s.pageWarnings()
-	return p, img, nil
+		Width: m.width * m.scale, Height: m.height * m.scale, Browser: s.browser.version, Nodes: ix.nodes,
+	}, nil
 }
 
 func (s *Session) pageWarnings() []string {

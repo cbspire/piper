@@ -531,6 +531,12 @@ func (a *analysis) solve(k int, v float64, ref, tgt []contribution, x axis, side
 			best.prop = "padding-" + side
 		}
 	}
+	if left := best.v - v; left < 0 && !strings.HasPrefix(best.prop, "margin-") {
+		if left < -0.5 {
+			return a.unsolved(k, v, side) // a padding or a gap cannot be negative
+		}
+		v = best.v
+	}
 	i.confidence = 0.6
 	i.owners = []int{best.node}
 	i.changes = []change{{prop: best.prop, ref: px(best.v - v), tgt: px(best.v), fix: px(best.v - v), visual: true}}

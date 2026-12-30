@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 
@@ -89,40 +90,61 @@ func (s *Session) Rules(ctx context.Context, backendID int64, properties []strin
 	if s.captured == nil {
 		return nil, errors.New("Rules needs a Capture before")
 	}
-	k, ok := s.captured.byBackend[backendID]
+	k, ok := s.captured.element(backendID)
 	if !ok {
 		return nil, fmt.Errorf("node %d is not in the last capture", backendID)
 	}
-	if s.captured.nodes[k].Kind == model.KindText {
-		k = s.captured.nodes[k].Parent
-	}
 	ctx, done := s.operation(ctx)
 	defer done()
-
-	// Node ids are only valid after the document was requested.
-	if _, err := call(ctx, s, dom.GetDocument, dom.GetDocumentParams{Depth: ref(int64(0))}); err != nil {
+	var styles matchedStyles
+	if err := s.matched(ctx, s.captured.nodes[k].BackendID, &styles); err != nil {
 		return nil, err
 	}
+	s.state.Lock()
+	sheets := maps.Clone(s.sheets)
+	s.state.Unlock()
+	return s.captured.rules(k, &styles, sheets, properties), nil
+}
+
+// element is the index of a node, or of the element that a text is in.
+func (ix *index) element(backendID int64) (int, bool) {
+	k, ok := ix.byBackend[backendID]
+	if ok && ix.nodes[k].Kind == model.KindText {
+		k = ix.nodes[k].Parent
+	}
+	return k, ok && k >= 0
+}
+
+// matched reads what the browser says about the styles of a node.
+func (s *Session) matched(ctx context.Context, backendID int64, out any) error {
+	// Node ids are only valid after the document was requested.
+	if _, err := call(ctx, s, dom.GetDocument, dom.GetDocumentParams{Depth: ref(int64(0))}); err != nil {
+		return err
+	}
 	ids, err := call(ctx, s, dom.PushNodesByBackendIDsToFrontend, dom.PushNodesByBackendIDsToFrontendParams{
-		BackendNodeIDs: []cdp.BackendNodeID{cdp.BackendNodeID(s.captured.nodes[k].BackendID)},
+		BackendNodeIDs: []cdp.BackendNodeID{cdp.BackendNodeID(backendID)},
 	})
 	if err != nil || len(ids.NodeIDs) == 0 || ids.NodeIDs[0] == 0 {
-		return nil, fmt.Errorf("the node is no longer in the page: %w", errors.Join(err))
+		return fmt.Errorf("the node is no longer in the page: %w", errors.Join(err))
 	}
-	var styles matchedStyles
-	if err := s.target.Call(ctx, css.CommandGetMatchedStylesForNode, css.GetMatchedStylesForNodeParams{NodeID: ids.NodeIDs[0]}, &styles); err != nil {
-		return nil, fmt.Errorf("cannot read the rules: %w", err)
+	if err := s.target.Call(ctx, css.CommandGetMatchedStylesForNode, css.GetMatchedStylesForNodeParams{NodeID: ids.NodeIDs[0]}, out); err != nil {
+		return fmt.Errorf("cannot read the rules: %w", err)
 	}
-	c := newCascade(&styles)
+	return nil
+}
+
+// rules explains the styles of a node.
+func (ix *index) rules(k int, styles *matchedStyles, sheets map[cdp.StyleSheetID]*css.StyleSheetHeader, properties []string) []model.Rule {
+	c := newCascade(styles)
 	winners, all := c.explain(properties)
 
 	var chain []string
-	for n := s.captured.nodes[k].Parent; n >= 0; n = s.captured.nodes[n].Parent {
-		chain = append(chain, s.captured.nodes[n].Selector)
+	for n := ix.nodes[k].Parent; n >= 0; n = ix.nodes[n].Parent {
+		chain = append(chain, ix.nodes[n].Selector)
 	}
 	out := make([]model.Rule, 0, len(all))
 	for _, d := range all {
-		r := s.describe(d)
+		r := describe(d, sheets)
 		r.Active = winners[d]
 		if strings.Contains(d.value, "var(") {
 			r.Resolved = c.resolve(d.value, d.depth, 0)
@@ -135,11 +157,11 @@ func (s *Session) Rules(ctx context.Context, backendID int64, properties []strin
 		}
 		out = append(out, r)
 	}
-	return out, nil
+	return out
 }
 
 // describe locates a declaration.
-func (s *Session) describe(d *declaration) model.Rule {
+func describe(d *declaration, sheets map[cdp.StyleSheetID]*css.StyleSheetHeader) model.Rule {
 	r := model.Rule{Property: d.name, Value: d.value, Important: d.important}
 	if d.rule == nil {
 		r.Selector, r.Source = "element.style", "inline"
@@ -150,9 +172,7 @@ func (s *Session) describe(d *declaration) model.Rule {
 	}
 	r.Selector = nested(d.rule.Selector.Text, d.rule.Nesting)
 	r.Media = conditions(d.rule)
-	s.state.Lock()
-	h := s.sheets[d.rule.Sheet]
-	s.state.Unlock()
+	h := sheets[d.rule.Sheet]
 	if h == nil {
 		return r
 	}

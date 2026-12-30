@@ -78,7 +78,9 @@ func (a *analysis) styles() {
 		a.addStyle("text", g)
 	}
 	for _, g := range boxes.groups() {
-		a.addStyle("box", g)
+		for _, same := range a.sameBorder(g) {
+			a.addStyle("box", same)
+		}
 	}
 	a.wrappers()
 }
@@ -450,6 +452,24 @@ func (a *analysis) addStyle(kind string, g styleGroup) {
 	}
 	i.title, i.category = describe(g.changes)
 	a.add(i)
+}
+
+// sameBorder splits a group whose places need a border of another style or
+// colour: the width alone is the same on all of them.
+func (a *analysis) sameBorder(g styleGroup) []styleGroup {
+	var out []styleGroup
+	index := map[string]int{}
+	for _, k := range g.pairs {
+		rest := fmt.Sprint(a.borderRest(a.Match.Pairs[k], g.changes))
+		n, ok := index[rest]
+		if !ok {
+			n = len(out)
+			index[rest] = n
+			out = append(out, styleGroup{changes: g.changes})
+		}
+		out[n].pairs = append(out[n].pairs, k)
+	}
+	return out
 }
 
 // borderRest adds style and colour for the sides that have no border yet.

@@ -72,6 +72,9 @@ var shorthands = func() []shorthand {
 		shorthand{"max-inline-size", []string{"max-width"}, false}, shorthand{"min-block-size", []string{"min-height"}, false})
 }()
 
+// Longhands lists what a property sets, or the property itself.
+func Longhands(prop string) []string { return expand(prop) }
+
 func expand(prop string) []string {
 	for _, s := range shorthands {
 		if s.name == prop {

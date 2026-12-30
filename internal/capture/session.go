@@ -68,6 +68,11 @@ type Session struct {
 	captured *index     // what the last Capture knew
 	early    *fingerprint
 	injected int
+	css      string          // of SetCSS
+	asked    map[Point][]int // what HitTest found since the last Capture
+	sheet    int             // calls of SetCSS
+	states   []*sums         // the last ones that were taken
+	like     *likeness
 
 	state sync.Mutex // guards what the event listener writes
 	events
@@ -84,8 +89,11 @@ type events struct {
 	domReady    bool
 	loaded      bool
 	status      int64
-	refused     string // the guard refused the document
-	failed      string // the guard could not reach the document
+	files       map[network.RequestID]string // URLs of style sheets and scripts on their way
+	lost        []string                     // the ones that failed in a way that can pass
+	retryAfter  string                       // what a site that is busy asks for
+	refused     string                       // the guard refused the document
+	failed      string                       // the guard could not reach the document
 	inflight    map[network.RequestID]bool
 	lastTraffic time.Time
 	hosts       map[string]bool
@@ -122,6 +130,7 @@ func (b *Browser) Open(ctx context.Context, rawURL string, o model.Options, cred
 	s := &Session{browser: b, key: "__" + rand.Text(), url: rawURL, options: o, viewport: v, headers: headers}
 	s.inflight = map[network.RequestID]bool{}
 	s.loaders = map[cdp.LoaderID]bool{}
+	s.files = map[network.RequestID]string{}
 	s.hosts = map[string]bool{}
 	s.sheets = map[cdp.StyleSheetID]*css.StyleSheetHeader{}
 	s.ctx, s.cancel = chromedp.NewContext(b.ctx, chromedp.WithNewBrowserContext(),
@@ -164,7 +173,21 @@ func (s *Session) open(ctx context.Context, cookies []*network.CookieParam) erro
 		return err
 	}
 
+	for range maxBusy {
+		d, busy := s.busy()
+		if !busy {
+			break
+		}
+		if err := pause(navCtx, d); err != nil {
+			break // it stays a page with an error status, and has a warning
+		}
+		if err := s.navigate(navCtx); err != nil {
+			return err
+		}
+	}
+
 	// A page can navigate by itself while it is being prepared: start again.
+	reloaded := false
 	for attempt := 1; ; attempt++ {
 		before := s.navigationCount()
 		err := s.prepare(ctx, navCtx)
@@ -172,12 +195,62 @@ func (s *Session) open(ctx context.Context, cookies []*network.CookieParam) erro
 			return gerr
 		}
 		if s.navigationCount() == before {
-			return err
+			if err != nil || reloaded || !s.incomplete() {
+				return err
+			}
+			// Without a style sheet or a script it is another page.
+			reloaded = true
+			if err := pause(ctx, lostTime); err != nil {
+				return err
+			}
+			if err := s.navigate(ctx); err != nil {
+				return err
+			}
+			attempt--
+			continue
 		}
 		if attempt == 4 {
 			return errors.New("the page keeps navigating to other pages")
 		}
 	}
+}
+
+const lostTime = time.Second
+
+// incomplete tells whether files are missing that a reload could bring. After
+// the reload the ones still missing are part of what the site is.
+func (s *Session) incomplete() bool {
+	s.state.Lock()
+	lost := slices.Clone(s.lost)
+	s.state.Unlock()
+	again := false
+	for _, f := range lost {
+		if _, known := s.browser.hopeless.LoadOrStore(f, true); !known {
+			again = true
+		}
+	}
+	return again
+}
+
+const (
+	maxBusy  = 2 // times that a page is asked for again
+	busyTime = 5 * time.Second
+	busyMax  = 30 * time.Second
+)
+
+// busy tells whether the site asked to come back later, and when.
+func (s *Session) busy() (time.Duration, bool) {
+	s.state.Lock()
+	defer s.state.Unlock()
+	n, err := strconv.Atoi(strings.TrimSpace(s.retryAfter))
+	d := time.Duration(n) * time.Second
+	switch {
+	case s.status != 429 && s.status != 503, err == nil && (n < 0 || d > busyMax):
+		return 0, false
+	case err == nil:
+		return d, true
+	}
+	return busyTime, s.status == 429
 }
 
 // operation ties a context to the life of the tab.
@@ -237,7 +310,6 @@ func (s *Session) emulate(ctx context.Context, cookies []*network.CookieParam) e
 	try(call(ctx, s, emulation.SetLocaleOverride, emulation.SetLocaleOverrideParams{Locale: strings.ReplaceAll(s.locale(), "-", "_")}))
 	try(call(ctx, s, emulation.SetEmulatedMedia, s.media()))
 	try(call(ctx, s, emulation.SetFocusEmulationEnabled, emulation.SetFocusEmulationEnabledParams{Enabled: true}))
-	try(call(ctx, s, network.SetBypassServiceWorker, network.SetBypassServiceWorkerParams{Bypass: true}))
 	if _, err := call(ctx, s, page.AddScriptToEvaluateOnNewDocument, s.script()); err != nil {
 		errs = append(errs, err)
 	}
@@ -342,6 +414,7 @@ func (s *Session) onEvent(ev any) {
 			s.loaders[ev.Frame.LoaderID] = true
 			s.committed, s.domReady, s.loaded = ev.Frame, false, false
 			clear(s.inflight)
+			s.lost = nil
 			s.lastTraffic = time.Now()
 		}
 	case *page.EventDomContentEventFired:
@@ -379,16 +452,26 @@ func (s *Session) onEvent(ev any) {
 			return
 		}
 		s.inflight[ev.RequestID] = true
+		if ev.Type == network.ResourceTypeStylesheet || ev.Type == network.ResourceTypeScript {
+			s.files[ev.RequestID] = ev.Request.URL
+		}
 		s.lastTraffic = time.Now()
 	case *network.EventResponseReceived:
 		if ev.Type == network.ResourceTypeDocument && ev.FrameID == s.mainFrame {
 			s.status = ev.Response.Status
+			s.retryAfter = header(ev.Response.Headers, "Retry-After")
 			s.refused = header(ev.Response.Headers, netguard.HeaderBlocked)
 			s.failed = header(ev.Response.Headers, netguard.HeaderFailed)
+		}
+		if f, ok := s.files[ev.RequestID]; ok && slices.Contains([]int64{429, 500, 502, 503, 504}, ev.Response.Status) {
+			s.lost = append(s.lost, f)
 		}
 	case *network.EventLoadingFinished:
 		s.finished(ev.RequestID)
 	case *network.EventLoadingFailed:
+		if f, ok := s.files[ev.RequestID]; ok && !ev.Canceled && ev.BlockedReason == "" && ev.ErrorText != "" {
+			s.lost = append(s.lost, f)
+		}
 		s.finished(ev.RequestID)
 	case *fetch.EventRequestPaused:
 		p := s.headers.override(ev)
@@ -443,6 +526,7 @@ func (s *Session) navigationCount() int {
 }
 
 func (s *Session) navigate(ctx context.Context) error {
+	defer s.browser.timings.Start("navigate")()
 	r, err := call(ctx, s, page.Navigate, page.NavigateParams{URL: s.url})
 	if err != nil {
 		return fmt.Errorf("cannot open %s: %w", s.url, err)
@@ -527,6 +611,7 @@ func pause(ctx context.Context, d time.Duration) error {
 
 // prepare brings a loaded document to the state that is captured.
 func (s *Session) prepare(ctx, navCtx context.Context) error {
+	defer s.browser.timings.Start("prepare page")()
 	if err := s.waitLoad(ctx, navCtx); err != nil {
 		return err
 	}
@@ -561,7 +646,9 @@ func (s *Session) prepare(ctx, navCtx context.Context) error {
 		return err
 	}
 	if o.Scroll {
+		done := s.browser.timings.Start("scroll page")
 		gaveUp, err := eval[bool](ctx, s, "scroll(%s, %s)", maxScrollSteps, maxScrollTime.Milliseconds())
+		done()
 		if err != nil {
 			return err
 		}
@@ -578,7 +665,9 @@ func (s *Session) prepare(ctx, navCtx context.Context) error {
 		wait = 1000 // they had the whole navigation time already
 	}
 	s.state.Unlock()
+	done := s.browser.timings.Start("wait for images")
 	left, err := eval[int](ctx, s, "images(%s)", wait)
+	done()
 	if err != nil {
 		return err
 	}
@@ -594,7 +683,7 @@ func (s *Session) prepare(ctx, navCtx context.Context) error {
 
 	// Content that still moves by itself shows between this picture and the
 	// one Capture takes after the freeze.
-	img, err := s.shoot(ctx)
+	img, err := s.shoot(ctx, nil)
 	if err != nil {
 		return err
 	}
@@ -619,7 +708,9 @@ func nonNil(list []string) []string {
 }
 
 func (s *Session) waitLoad(ctx, navCtx context.Context) error {
+	done := s.browser.timings.Start("wait for load")
 	err := s.poll(navCtx, func() bool { return s.loaded })
+	done()
 	switch {
 	case ctx.Err() != nil:
 		return context.Cause(ctx)
@@ -643,6 +734,7 @@ func (s *Session) waitLoad(ctx, navCtx context.Context) error {
 }
 
 func (s *Session) waitIdle(ctx context.Context, limit time.Duration, report bool) error {
+	defer s.browser.timings.Start("wait for quiet network")()
 	deadline := time.Now().Add(limit)
 	pending := 0
 	err := s.poll(ctx, func() bool {
@@ -709,9 +801,11 @@ func (s *Session) Rects(ctx context.Context, selector string) ([]model.Rect, err
 func (s *Session) InjectCSS(ctx context.Context, css string) (restore func(context.Context) error, err error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	defer s.browser.timings.Start("apply CSS")()
 	ctx, done := s.operation(ctx)
 	defer done()
 	s.injected++
+	s.states = nil // it is another page now
 	id := "fix" + strconv.Itoa(s.injected)
 	remove := func(ctx context.Context) error {
 		_, err := eval[runtimeNothing](ctx, s, "restore(%s)", id)
@@ -733,10 +827,49 @@ func (s *Session) InjectCSS(ctx context.Context, css string) (restore func(conte
 	return func(ctx context.Context) error {
 		s.mu.Lock()
 		defer s.mu.Unlock()
+		defer s.browser.timings.Start("remove CSS")()
+		s.states = nil
 		ctx, done := s.operation(ctx)
 		defer done()
 		return remove(ctx)
 	}, nil
+}
+
+// collectEvery is after how many stylesheets the garbage of a page is collected:
+// each leaves the styles of the whole page behind.
+const collectEvery = 4
+
+// SetCSS replaces the stylesheet of an earlier SetCSS, which comes after all the
+// others; an empty one removes it. The page settles once, and not after the
+// removal and again after the addition. After an error no such sheet is left.
+func (s *Session) SetCSS(ctx context.Context, css string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	defer s.browser.timings.Start("replace CSS")()
+	ctx, done := s.operation(ctx)
+	defer done()
+	if s.sheet++; s.sheet%collectEvery == 0 {
+		defer s.collect(ctx)
+	}
+	const id = "sheet"
+	s.css = strings.TrimSpace(css)
+	if s.css == "" {
+		_, err := eval[runtimeNothing](ctx, s, "restore(%s)", id)
+		return err
+	}
+	rules, err := eval[int](ctx, s, "inject(%s, %s)", id, css)
+	if err == nil && rules == 0 {
+		err = errors.New("the CSS holds no valid rule")
+	}
+	if err != nil {
+		rctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), closeTimeout)
+		defer cancel()
+		rctx, rdone := s.operation(rctx)
+		defer rdone()
+		eval[runtimeNothing](rctx, s, "restore(%s)", id)
+		s.css, s.states = "", nil
+	}
+	return err
 }
 
 type metrics struct {

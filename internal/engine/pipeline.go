@@ -27,6 +27,17 @@ type capturedSide struct {
 	sess session
 	page *model.Page
 	shot *image.NRGBA
+
+	still still                                        // instead of sess, when that is closed
+	learn func(ctx context.Context, ids []int64) error // gets it the rules of more nodes
+}
+
+// asks is who answers about the page.
+func (s *capturedSide) asks() oracle {
+	if s.still != nil {
+		return s.still
+	}
+	return s.sess
 }
 
 // Compare runs a comparison. Cancelling ctx kills the browser.
@@ -84,7 +95,7 @@ func (e *Engine) run(ctx context.Context, r Request, red redactor) (*Result, err
 			}
 		}
 	}()
-	got, err := e.captureBoth(ctx, br, sides, o, func() { r.Progress("comparing") })
+	got, err := e.captureBoth(ctx, br, sides, o, true, false, func() { r.Progress("comparing") })
 	if err != nil {
 		return nil, err
 	}
@@ -151,8 +162,12 @@ type pair struct {
 }
 
 // captureBoth opens both pages, finds what cannot be compared, and compares the
-// rest. The sessions stay open in sides, also after an error.
-func (e *Engine) captureBoth(ctx context.Context, br browser, sides [2]*capturedSide, o model.Options, comparing func()) (*pair, error) {
+// rest. The sessions stay open in sides, also after an error. Without pictures,
+// this and later comparisons with the same options draw only the mask. With
+// measured the session of the reference is closed as soon as its picture and its
+// document are there: only an explanation asks it for more, and it can take half
+// a gigabyte.
+func (e *Engine) captureBoth(ctx context.Context, br browser, sides [2]*capturedSide, o model.Options, pictures, measured bool, comparing func()) (*pair, error) {
 	dpr := o.Viewport.DPR
 	err := both(ctx, func(ctx context.Context, i int) error {
 		s, cred := sides[i], o.Reference
@@ -179,6 +194,10 @@ func (e *Engine) captureBoth(ctx context.Context, br browser, sides [2]*captured
 		return nil, err
 	}
 	warnings = append(warnings, w...)
+	if measured {
+		ref.sess.Close()
+		ref.sess = nil
+	}
 	unstable := []model.UnstableArea{}
 	for _, s := range sides {
 		for _, rect := range mergeRects(wholeTexts(s.page, s.page.Unstable)) {
@@ -203,7 +222,7 @@ func (e *Engine) captureBoth(ctx context.Context, br browser, sides [2]*captured
 
 	comparing()
 	imgOpts := imaging.Options{
-		Threshold: o.Threshold, AntiAliasing: o.AntiAliasing, MinRegionArea: o.MinRegionArea, Scale: dpr,
+		Threshold: o.Threshold, AntiAliasing: o.AntiAliasing, MinRegionArea: o.MinRegionArea, Scale: dpr, MaskOnly: !pictures,
 		IgnoreReference: toDeviceAll(ignored[0], dpr), IgnoreTarget: toDeviceAll(ignored[1], dpr),
 		Hints: anchorHints(ref.page, tgt.page, dpr),
 	}
@@ -404,6 +423,21 @@ func union(a, b model.Rect) model.Rect {
 func (e *Engine) attachRules(ctx context.Context, sides [2]*capturedSide, out *analyze.Output) (failed int, err error) {
 	rules := make([][2][]model.Rule, len(out.Wanted))
 	var errs [2]int
+	for i, s := range sides {
+		if s.learn == nil {
+			continue
+		}
+		var ids []int64
+		for _, w := range out.Wanted {
+			if node := [2]int{w.Ref, w.Tgt}[i]; node >= 0 && node < len(s.page.Nodes) && len(w.Properties) > 0 {
+				ids = append(ids, s.page.Nodes[node].BackendID)
+			}
+		}
+		// Without them the rules count as not read.
+		if err := s.learn(ctx, ids); err != nil && ctx.Err() != nil {
+			return 0, ctx.Err()
+		}
+	}
 	err = both(ctx, func(ctx context.Context, i int) error {
 		nodes := sides[i].page.Nodes
 		for n, w := range out.Wanted {
@@ -414,7 +448,7 @@ func (e *Engine) attachRules(ctx context.Context, sides [2]*capturedSide, out *a
 			if node < 0 || node >= len(nodes) || len(w.Properties) == 0 {
 				continue
 			}
-			got, err := sides[i].sess.Rules(ctx, nodes[node].BackendID, w.Properties)
+			got, err := sides[i].asks().Rules(ctx, nodes[node].BackendID, w.Properties)
 			if ctx.Err() != nil {
 				return ctx.Err()
 			}

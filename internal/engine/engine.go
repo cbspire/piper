@@ -64,6 +64,23 @@ type session interface {
 	Close() error
 }
 
+// oracle answers about the last capture of a page.
+type oracle interface {
+	HitTest(ctx context.Context, points []point) ([][]int64, error)
+	Rules(ctx context.Context, backendID int64, properties []string) ([]model.Rule, error)
+}
+
+// still is a page that was closed. Learn reads the rules of more nodes from
+// another visit.
+type still interface {
+	oracle
+	Learn(ctx context.Context, s session, ids []int64) error
+}
+
+type stiller interface {
+	Still(ctx context.Context, ids []int64) (still, error)
+}
+
 type compareFunc func(ctx context.Context, ref, tgt image.Image, o imaging.Options) (*imaging.Result, error)
 
 // steps are the stages of the pipeline, replaced by fakes in the unit tests.
@@ -96,6 +113,29 @@ func (s realSession) HitTest(ctx context.Context, points []point) ([][]int64, er
 		ps[i] = capture.Point(p)
 	}
 	return s.Session.HitTest(ctx, ps)
+}
+
+// Still keeps what a page answers, to close it.
+func (s realSession) Still(ctx context.Context, ids []int64) (still, error) {
+	t, err := s.Session.Still(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	return realStill{t}, nil
+}
+
+type realStill struct{ *capture.Still }
+
+func (t realStill) HitTest(ctx context.Context, points []point) ([][]int64, error) {
+	ps := make([]capture.Point, len(points))
+	for i, p := range points {
+		ps[i] = capture.Point(p)
+	}
+	return t.Still.HitTest(ctx, ps)
+}
+
+func (t realStill) Learn(ctx context.Context, s session, ids []int64) error {
+	return t.Still.Learn(ctx, s.(realSession).Session, ids)
 }
 
 func realSteps() steps {

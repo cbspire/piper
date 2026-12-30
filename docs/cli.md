@@ -144,4 +144,6 @@ piper remediate https://reference.example https://target.example \
 
 It tries the fixes one at a time and keeps one only when the result gets closer to the reference and no page gets worse. `--page` adds a path of both sites; `--validate-page` adds one that suggests no fix but where a fix must do no harm. At most 16 pages, counting each viewport, and `--max-iterations` fixes (40).
 
+`--concurrency` pages are measured at the same time (4, at most 8), and half as many loaded, so lower it for a small server. It does not change which fixes are tried, nor in which order. `--timings` writes on stderr where the time went; what runs at the same time is counted for each page, so the sum is more than the duration.
+
 `--output` receives `patch.css` (only when there is a patch), `remediation.json` and `remediation.md`. The site is never changed. The design is in [architecture.md](architecture.md#iterative-remediation).

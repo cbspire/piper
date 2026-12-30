@@ -46,7 +46,7 @@ func (a *app) remediate(ctx context.Context, fs *flag.FlagSet, args []string) er
 		viewports     []string
 		output        string
 		asJSON, force bool
-		quiet         bool
+		quiet, timed  bool
 		br            browserFlags
 		creds         credentialFlags
 	)
@@ -54,10 +54,12 @@ func (a *app) remediate(ctx context.Context, fs *flag.FlagSet, args []string) er
 	fs.Var(list{&q.ValidatePages, false}, "validate-page", "`path` of a page where a fix must do no harm; can be repeated")
 	fs.Var(list{&viewports, true}, "viewport", "desktop, mobile, WxH or WxH@DPR; repeat or separate with commas (default desktop)")
 	fs.IntVar(&q.MaxIterations, "max-iterations", remediate.DefaultIterations, "`number` of fixes to try")
+	fs.IntVar(&q.Concurrency, "concurrency", remediate.DefaultConcurrency, "`number` of pages, counting each viewport, to work on at the same time")
 	fs.StringVar(&output, "output", "", "`directory` for the patch and the log")
 	fs.BoolVar(&force, "force", false, "replace the files of an earlier run in --output")
 	fs.BoolVar(&asJSON, "json", false, "print a summary with the CSS as JSON")
 	fs.BoolVar(&quiet, "quiet", false, "no progress")
+	fs.BoolVar(&timed, "timings", false, "say on standard error where the time went")
 	pageFlags(fs, &q.Options)
 	creds.add(fs, 0, 1, 2)
 	br.add(fs)
@@ -88,6 +90,9 @@ func (a *app) remediate(ctx context.Context, fs *flag.FlagSet, args []string) er
 	if q.MaxIterations < 1 {
 		return usagef("--max-iterations must be between 1 and %d", remediate.MaxIterations)
 	}
+	if q.Concurrency < 1 || q.Concurrency > remediate.MaxConcurrency {
+		return usagef("--concurrency must be between 1 and %d", remediate.MaxConcurrency)
+	}
 	if err := q.Validate(); err != nil {
 		return usageError{err.Error()}
 	}
@@ -101,6 +106,7 @@ func (a *app) remediate(ctx context.Context, fs *flag.FlagSet, args []string) er
 			return err
 		}
 	}
+	br.concurrency = 1 // one browser, with every page
 	eng, err := a.engine(br)
 	if err != nil {
 		return err
@@ -113,6 +119,11 @@ func (a *app) remediate(ctx context.Context, fs *flag.FlagSet, args []string) er
 	log, err := a.remediator(eng, a.versionText())(ctx, q)
 	if err != nil {
 		return err
+	}
+	if timed {
+		for _, t := range log.Timings {
+			a.note("%8.1f s %6d  %s", t.Total.Seconds(), t.Count, t.Name)
+		}
 	}
 	if output != "" {
 		if err := writeRemediation(output, log); err != nil {

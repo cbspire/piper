@@ -19,14 +19,30 @@ func faded(p uint32) uint32 {
 	return opaque | v<<16 | v<<8 | v
 }
 
-// render draws the three images. Everything is in reference coordinates.
+// render draws the images. Everything is in reference coordinates.
 func (c *comparison) render(ctx context.Context, res *Result) error {
 	w, h := c.a.w, c.a.h
 	box := image.Rect(0, 0, w, h)
-	res.Diff, res.Heatmap, res.Mask = image.NewNRGBA(box), image.NewNRGBA(box), image.NewGray(box)
+	res.Mask = image.NewGray(box)
 	if box.Empty() {
+		if !c.o.MaskOnly {
+			res.Diff, res.Heatmap = image.NewNRGBA(box), image.NewNRGBA(box)
+		}
 		return ctx.Err()
 	}
+	if c.o.MaskOnly {
+		return parallel(ctx, h, func(y0, y1 int) {
+			for y := y0; y < y1; y++ {
+				mask := res.Mask.Pix[y*res.Mask.Stride:]
+				for x, d := range c.delta[y*w:][:w] {
+					if d != 0 {
+						mask[x] = 255
+					}
+				}
+			}
+		})
+	}
+	res.Diff, res.Heatmap = image.NewNRGBA(box), image.NewNRGBA(box)
 	heat, err := c.density(ctx)
 	if err != nil {
 		return err

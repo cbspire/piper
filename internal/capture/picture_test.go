@@ -103,7 +103,7 @@ func TestScreenshotRect(t *testing.T) {
 						t.Errorf("%v: bounds %v", r, part.Rect)
 					}
 					same := image.NewNRGBA(part.Rect)
-					paste(same, full, image.Point{})
+					paste(same, full, image.Point{}, same.Rect)
 					allowed := 0
 					if page != html {
 						allowed = part.Rect.Dx() // the blended edge of the fixed bar
@@ -245,7 +245,7 @@ func TestLatePicture(t *testing.T) {
 	defer func() { <-busy }()
 	time.Sleep(200 * time.Millisecond)
 	// Not Screenshot, which waits for the page before it asks.
-	data, err := s.settled(t.Context(), page.CaptureScreenshotParams{Format: page.CaptureScreenshotFormatPng})
+	data, err := s.settled(t.Context(), image.Rect(0, 0, 800, 600), page.CaptureScreenshotParams{Format: page.CaptureScreenshotFormatPng})
 	if err != nil {
 		t.Fatal(err)
 	}

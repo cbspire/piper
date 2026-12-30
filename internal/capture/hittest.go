@@ -31,6 +31,23 @@ func (s *Session) HitTest(ctx context.Context, points []Point) ([][]int64, error
 	}
 	ctx, done := s.operation(ctx)
 	defer done()
+	found, err := s.found(ctx, points)
+	if err != nil {
+		return nil, err
+	}
+	if s.asked == nil {
+		s.asked = map[Point][]int{}
+	}
+	out := make([][]int64, len(points))
+	for i, p := range points {
+		s.asked[p] = found[i]
+		out[i] = s.captured.painted(p, slices.Clone(found[i]))
+	}
+	return out, nil
+}
+
+// found asks the browser for the nodes at each point, topmost first.
+func (s *Session) found(ctx context.Context, points []Point) ([][]int, error) {
 	m, err := s.metrics(ctx)
 	if err != nil {
 		return nil, err
@@ -50,7 +67,7 @@ func (s *Session) HitTest(ctx context.Context, points []Point) ([][]int64, error
 	if err != nil {
 		return nil, err
 	}
-	out := make([][]int64, len(points))
+	out := make([][]int, len(points))
 	for i, k := range order {
 		var found []int
 		if i < len(paths) {
@@ -60,7 +77,7 @@ func (s *Session) HitTest(ctx context.Context, points []Point) ([][]int64, error
 				}
 			}
 		}
-		out[k] = s.captured.painted(points[k], found)
+		out[k] = found
 	}
 	return out, nil
 }

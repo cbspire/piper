@@ -21,6 +21,7 @@ type Request struct {
 	Viewports         []model.Viewport
 	Options           model.Options // the viewport and the verification are not used
 	MaxIterations     int           // 0 for the default
+	Concurrency       int           // pages at the same time, 0 for the default
 	Progress          func(string)
 }
 
@@ -67,7 +68,7 @@ func (q *Request) views() (pages []*Page, open []engine.LabView, err error) {
 		}
 		for _, v := range q.Viewports {
 			pages = append(pages, &Page{Path: name, Reference: engine.RedactURL(ref), Target: engine.RedactURL(tgt), Viewport: v, Validate: validate})
-			open = append(open, engine.LabView{Reference: ref, Target: tgt, Viewport: v})
+			open = append(open, engine.LabView{Reference: ref, Target: tgt, Viewport: v, Measured: validate})
 		}
 		return nil
 	}
@@ -97,6 +98,9 @@ func (q *Request) Validate() error {
 	}
 	if q.MaxIterations < 0 || q.MaxIterations > MaxIterations {
 		return fmt.Errorf("the iterations must be between 1 and %d", MaxIterations)
+	}
+	if q.Concurrency < 0 || q.Concurrency > MaxConcurrency {
+		return fmt.Errorf("the concurrency must be between 1 and %d", MaxConcurrency)
 	}
 	_, open, err := q.views()
 	if err != nil {
@@ -128,8 +132,11 @@ func With(e *engine.Engine, version string) Runner {
 		if err != nil {
 			return nil, err
 		}
+		if q.Concurrency == 0 {
+			q.Concurrency = DefaultConcurrency
+		}
 		q.Progress("loading the pages")
-		lab, err := e.OpenLab(ctx, open, q.Options, func(done int) { q.Progress(fmt.Sprintf("loaded %d of %d", done, len(open))) })
+		lab, err := e.OpenLab(ctx, open, q.Options, q.Concurrency, func(done int) { q.Progress(fmt.Sprintf("loaded %d of %d", done, len(open))) })
 		if err != nil {
 			return nil, err
 		}
@@ -137,24 +144,28 @@ func With(e *engine.Engine, version string) Runner {
 		for i, p := range pages {
 			p.Warnings = lab.Warnings(i)
 		}
-		log, err := Loop(ctx, lab, pages, q.MaxIterations, q.Progress)
+		log, err := Loop(ctx, lab, pages, q.MaxIterations, q.Concurrency, q.Progress)
 		if err != nil {
 			return nil, err
 		}
+		for i, p := range pages {
+			p.Warnings = lab.Warnings(i) // some come later
+		}
 		log.ID, log.Tool, log.Browser = q.ID, "piper "+version, lab.Browser()
+		log.Timings = lab.Timings()
 		return log, nil
 	}
 }
 
-// Loop runs on pages that are open.
-func Loop(ctx context.Context, lab Lab, pages []*Page, limit int, progress func(string)) (*Log, error) {
+// Loop runs on pages that are open, workers of them at the same time.
+func Loop(ctx context.Context, lab Lab, pages []*Page, limit, workers int, progress func(string)) (*Log, error) {
 	if limit == 0 {
 		limit = DefaultIterations
 	}
 	if progress == nil {
 		progress = func(string) {}
 	}
-	l := &loop{lab: lab, limit: limit, progress: progress, log: &Log{
+	l := &loop{lab: lab, limit: limit, workers: workers, progress: progress, log: &Log{
 		Schema: Schema, CreatedAt: time.Now().UTC(), Limit: limit, Pages: pages, Iterations: []*Iteration{}, Skipped: []Skipped{}}}
 	for _, step := range []func(context.Context) error{l.run, l.prune, l.finish} {
 		if err := step(ctx); err != nil {

@@ -65,6 +65,15 @@
     return nativeFrame.call(w, (t) => { if (!frozen) fn(t); });
   };
 
+  // A service worker could answer for the site. The browser has a setting to go
+  // around them, but some versions then load an SVG file again for every icon
+  // that uses it, and keep as many documents.
+  if (w.ServiceWorkerContainer) {
+    ServiceWorkerContainer.prototype.register = function register() {
+      return Promise.reject(new DOMException('Service workers are not available.', 'SecurityError'));
+    };
+  }
+
   // Once held, a video does not start again.
   let held = false;
   const nativePlay = HTMLMediaElement.prototype.play;

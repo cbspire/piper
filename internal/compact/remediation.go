@@ -17,7 +17,7 @@ type SiteRemediation struct {
 	StopReason string      `json:"stopReason"`
 	Pages      []SitePage  `json:"pages"`
 	Tried      []SitePatch `json:"tried" jsonschema:"in the order they were tried"`
-	Skipped    int         `json:"skipped" jsonschema:"fixes never tried, because their selector reaches elements that are right"`
+	Skipped    int         `json:"skipped" jsonschema:"fixes refused before a trial: they reach elements that are right, or change nothing that is seen"`
 	CSS        string      `json:"css" jsonschema:"the patch, empty when none is reliable"`
 	Output     string      `json:"output,omitempty"`
 	Truncated  bool        `json:"truncated,omitempty"`
@@ -40,6 +40,7 @@ type SitePatch struct {
 	CSS         string  `json:"css"`
 	Kept        bool    `json:"kept"`
 	Reason      string  `json:"reason"`
+	Class       string  `json:"class,omitempty" jsonschema:"why it was refused, unknown when the evidence does not say"`
 	Before      float64 `json:"before"`
 	After       float64 `json:"after"`
 	Resolved    int     `json:"resolved" jsonschema:"findings that are gone"`
@@ -59,7 +60,7 @@ func FromRemediation(l *remediate.Log) SiteRemediation {
 			Before: p.Before.Similarity, After: p.After.Similarity, Worse: c.text(p.Worse, 200)})
 	}
 	for _, it := range l.Iterations {
-		p := SitePatch{Number: it.Number, Title: c.text(it.Title, 160), CSS: c.text(it.CSS, 600), Kept: it.Accepted && !it.Pruned, Reason: c.text(it.Reason, 300),
+		p := SitePatch{Number: it.Number, Title: c.text(it.Title, 160), CSS: c.text(it.CSS, 600), Kept: it.Accepted && !it.Pruned, Class: string(it.Class), Reason: c.text(it.Reason, 300),
 			Before: it.Before, After: it.After, Resolved: len(it.Resolved)}
 		if it.Pruned {
 			p.Reason = "not needed any more with the later ones"

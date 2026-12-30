@@ -143,7 +143,17 @@ func main() {
 			return remediate.With(e.(*engine.Engine), version)
 		},
 	}
+	limitMemory(os.Getenv)
 	os.Exit(a.main(ctx, os.Args[1:]))
+}
+
+// limitMemory collects garbage earlier than usual. Most of the memory is
+// pictures of tens of megabytes that live for a moment, and are cheap to
+// collect. The variables of the Go runtime win.
+func limitMemory(getenv func(string) string) {
+	if getenv("GOGC") == "" && getenv("GOMEMLIMIT") == "" {
+		debug.SetGCPercent(25)
+	}
 }
 
 func (a *app) main(ctx context.Context, args []string) int {
@@ -385,7 +395,9 @@ func (b *browserFlags) add(fs *flag.FlagSet) {
 	fs.StringVar(&b.chrome, "chrome", "", "`path` of Chromium or Chrome, instead of searching for it")
 	fs.BoolVar(&b.noSandbox, "no-sandbox", false, "run Chromium without its sandbox; only for containers that cannot have one")
 	fs.Var(list{&b.allowInternal, true}, "allow-internal", "internal `host` or host:port that the pages may use; repeat or separate with commas")
-	fs.IntVar(&b.concurrency, "concurrency", 2, "`number` of browsers at the same time")
+	if fs.Name() != "remediate" { // where it is about pages
+		fs.IntVar(&b.concurrency, "concurrency", 2, "`number` of browsers at the same time")
+	}
 }
 
 // engine warns about the sandbox on standard error.

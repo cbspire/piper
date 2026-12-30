@@ -53,6 +53,8 @@ type Browser struct {
 	stopProxy func() bool
 
 	closeOnce sync.Once
+	timings   Timings
+	hopeless  sync.Map // URLs of files that a reload did not bring
 }
 
 // Launch starts Chromium. Close must be called. Cancelling ctx also kills the
@@ -107,6 +109,9 @@ func Launch(ctx context.Context, c Config) (*Browser, error) {
 // Version returns the product and version, such as "Chrome/140.0.0.0".
 func (b *Browser) Version() string { return b.version }
 
+// Timings tells where the time of the browser went.
+func (b *Browser) Timings() []Timing { return b.timings.List() }
+
 // Close kills the process and removes the profile.
 func (b *Browser) Close() error {
 	b.closeOnce.Do(func() {
@@ -157,6 +162,9 @@ func flags(path, proxy string, noSandbox bool) []chromedp.ExecAllocatorOption {
 		{"run-all-compositor-stages-before-draw", true},
 		{"disable-new-content-rendering-timeout", true},
 		{"disable-gpu-rasterization", true}, // dithers gradients by tile
+		// The result does not depend on the graphics card, as in a container, and
+		// the tiles of all the pages do not stay in its memory.
+		{"disable-gpu-compositing", true},
 		{"hide-scrollbars", true},
 		{"disable-partial-raster", true},
 		{"disable-checker-imaging", true},
@@ -172,12 +180,15 @@ func flags(path, proxy string, noSandbox bool) []chromedp.ExecAllocatorOption {
 		{"disable-crash-reporter", true},
 		{"disable-default-apps", true},
 		{"disable-extensions", true},
+		// Chrome has some of its own, and a web page for its address bar, each in
+		// a process that nothing here needs.
+		{"disable-component-extensions-with-background-pages", true},
 		{"disable-hang-monitor", true},
 		{"disable-prompt-on-repost", true},
 		{"disable-dev-shm-usage", true},
 		{"password-store", "basic"},
 		{"use-mock-keychain", true},
-		{"disable-features", "Translate,OptimizationHints,MediaRouter,DialMediaRouteProvider,AutofillServerCommunication,HttpsUpgrades,InterestFeedContentSuggestions,PaintHolding"},
+		{"disable-features", "Translate,OptimizationHints,MediaRouter,DialMediaRouteProvider,AutofillServerCommunication,HttpsUpgrades,InterestFeedContentSuggestions,PaintHolding,WebUIOmniboxPopup,WebUIOmniboxAimPopup"},
 		// Credentials belong to one origin, port and scheme included.
 		{"enable-features", "EnablePortBoundCookies,EnableSchemeBoundCookies"},
 	} {

@@ -36,25 +36,54 @@ type fakePage struct {
 }
 
 type fakeLab struct {
-	pages []fakePage
-	fresh func(view int, s *engine.LabState)
-	bad   string
-	calls int
-	drift string // CSS after which a page stays different, whatever is applied
-	stuck bool
+	pages  []fakePage
+	fresh  func(view int, s *engine.LabState)
+	bad    string
+	calls  int
+	drift  string // CSS after which a page stays different, whatever is applied
+	stuck  bool
+	probe  func(view int, css string, f *model.Fix) *engine.Probe
+	glance func(view int, css string) *engine.LabState
+	judge  func(view int, after *engine.LabState, places []model.Rect) engine.Verdict
 }
 
 func (l *fakeLab) Noise(int) int { return 0 }
 
+func (l *fakeLab) Probe(_ context.Context, view int, _, css string, f *model.Fix) (*engine.Probe, error) {
+	if l.probe == nil {
+		return nil, nil
+	}
+	return l.probe(view, css, f), nil
+}
+
+func (l *fakeLab) Glance(_ context.Context, view int, p *engine.Probe, _ *engine.LabState, css string) (*engine.LabState, error) {
+	if l.glance == nil {
+		return nil, nil
+	}
+	return l.glance(view, css), nil
+}
+
+func (l *fakeLab) Steady(context.Context, int, *engine.Probe, *engine.LabState, string) (bool, error) {
+	return !l.stuck, nil
+}
+
+func (l *fakeLab) Judge(view int, _ *engine.Probe, _, after *engine.LabState, places []model.Rect) engine.Verdict {
+	if l.judge == nil {
+		return engine.Verdict{Broken: len(places)}
+	}
+	return l.judge(view, after, places)
+}
+
 func (l *fakeLab) state(view int, css string, analyze bool) *engine.LabState {
 	l.calls++
-	s := &engine.LabState{Compared: 10000, Mask: image.NewGray(image.Rect(0, 0, 100, 100))}
+	s, mask := &engine.LabState{Compared: 10000}, image.NewGray(image.Rect(0, 0, 100, 100))
+	defer func() { s.Mask = engine.NewMask(mask) }()
 	paint := func(rows [2]int) {
 		n := 0
 		for y := rows[0]; y < rows[1]; y++ {
 			for x := range 100 {
-				if s.Mask.GrayAt(x, y).Y == 0 {
-					s.Mask.SetGray(x, y, color.Gray{Y: 255})
+				if mask.GrayAt(x, y).Y == 0 {
+					mask.SetGray(x, y, color.Gray{Y: 255})
 					s.Changed++
 				}
 				n++
@@ -137,7 +166,7 @@ func pagesOf(n int, viewports ...model.Viewport) (out []*Page) {
 
 func runLoop(t *testing.T, lab *fakeLab, pages []*Page, limit int) *Log {
 	t.Helper()
-	log, err := Loop(t.Context(), lab, pages, limit, nil)
+	log, err := Loop(t.Context(), lab, pages, limit, 1, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -359,7 +388,7 @@ func TestViews(t *testing.T) {
 // are not new when they were there before.
 func TestBlankRowsAreNotIntroduced(t *testing.T) {
 	blank := func(rows int) *engine.LabState {
-		return &engine.LabState{Changed: rows, Mask: image.NewGray(image.Rect(0, 0, 100, 400)),
+		return &engine.LabState{Changed: rows, Mask: engine.NewMask(image.NewGray(image.Rect(0, 0, 100, 400))),
 			Regions: []model.Region{{Reference: &model.Rect{Y: 20, W: 100, H: float64(rows)}, ChangedPixels: rows}}}
 	}
 	if fresh, n := introduced(blank(140), blank(140), 1); n != 0 || len(fresh) != 0 {
@@ -379,7 +408,7 @@ func TestPageThatKeepsATrace(t *testing.T) {
 			{rows: [2]int{40, 42}, by: "good{}", find: finding("second", 2, safe("b", "good{}"))},
 		},
 	}}}
-	log, err := Loop(context.Background(), lab, []*Page{{Path: "/", Viewport: model.Desktop}}, 0, nil)
+	log, err := Loop(context.Background(), lab, []*Page{{Path: "/", Viewport: model.Desktop}}, 0, 1, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

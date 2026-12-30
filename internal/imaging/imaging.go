@@ -18,6 +18,7 @@ type Options struct {
 	IgnoreTarget    []image.Rectangle
 	Scale           float64 // device pixels per CSS pixel, for the rectangles in the result
 	SkipStudy       bool    // leave Shift and Soft out, for callers that only count pixels
+	MaskOnly        bool    // draw no Diff and no Heatmap, each as large as the reference
 	Hints           []Hint  // places that are likely to correspond, optional
 }
 

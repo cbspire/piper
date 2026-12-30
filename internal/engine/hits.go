@@ -132,7 +132,7 @@ func hitTest(ctx context.Context, sides [2]*capturedSide, all []sample) (hits [2
 		if len(points) == 0 {
 			return nil
 		}
-		ids, err := sides[i].sess.HitTest(ctx, points)
+		ids, err := sides[i].asks().HitTest(ctx, points)
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}

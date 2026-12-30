@@ -67,6 +67,9 @@ func TestSite(t *testing.T) {
 			broke = broke || !it.Accepted && p.Validate && p.Worse != ""
 		}
 	}
+	for _, k := range log.Skipped { // read in the document of that page, before a trial
+		broke = broke || k.Class == ClassConflict && strings.Contains(k.Page, "/about.html")
+	}
 	if !broke {
 		t.Error("no fix was refused because of the other page")
 	}

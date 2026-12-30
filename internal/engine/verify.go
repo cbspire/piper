@@ -79,7 +79,7 @@ func (e *Engine) verifyOpen(ctx context.Context, ref image.Image, tgt *capturedS
 // the content of the target.
 func (e *Engine) verifier(ref image.Image, sess session, o imaging.Options, ignored, still []model.Rect) *verifier {
 	o.IgnoreReference, o.IgnoreTarget = toDeviceAll(ignored, o.Scale), nil
-	o.SkipStudy = true // only the pixels are counted
+	o.SkipStudy, o.MaskOnly = true, true // only the pixels are counted
 	return &verifier{steps: e.steps, ref: ref, sess: sess, opts: o, still: toDeviceAll(still, o.Scale)}
 }
 

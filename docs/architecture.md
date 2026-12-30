@@ -48,7 +48,7 @@ Counts of matched, unmatched and implementation-only elements in a report cover 
 `piper remediate` (`internal/remediate`) builds one CSS patch out of fixes that were each measured in the browser. Input: the pages of two URLs, more paths of the same two sites, and viewports. At most 16 pages, counting each viewport, because all of them stay open.
 
 1. Open every page twice, as `checkStability` does, and leave out what changes by itself. Two screenshots without a change give the noise of each page. Compare them: this is the baseline.
-2. Merge the root causes of all pages by CSS and order them: layout before paint, the outermost element first, then the share of changed pixels, then the CSS.
+2. Merge the root causes of all pages by CSS and order them by the share of changed pixels they account for, summed over the pages, so that the limit cuts the small ones. With the same share: layout before paint, the outermost element first, then the CSS.
 3. Take the next cause and its fix, then its alternatives. A fix is never tried when its scope is missing or unsafe, or when its selector is unsafe on another page. It is listed under `skipped`.
 4. Apply it after the patch accumulated so far, in the open sessions, and measure the pages it comes from. Without an improvement there, stop here.
 5. Measure all the other pages and viewports. Where the result changed, measure once more without the fix: a page can keep a trace of an earlier trial, such as a map that was resized, and that is not the effect of this one.

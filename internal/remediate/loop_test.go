@@ -165,15 +165,28 @@ func expect(t *testing.T, log *Log, want ...string) {
 	}
 }
 
-func TestOuterLayoutFirst(t *testing.T) {
+// The limit cuts the small fixes, not a large one that only paints.
+func TestLargestFirst(t *testing.T) {
+	layout := finding("layout", 1, safe(".l", ".l { width: 1px; }"))
+	paint := finding("paint", 5, safe(".p", ".p { color: red; }"))
+	paint.Fix.Declarations = []model.Declaration{{Property: "color", Value: "red"}}
+	lab := &fakeLab{pages: []fakePage{{defects: []defect{
+		{rows: [2]int{0, 5}, by: ".l", find: layout},
+		{rows: [2]int{20, 60}, by: ".p", find: paint},
+	}}}}
+	expect(t, runLoop(t, lab, pagesOf(1), 1), "ok .p { color: red; }")
+	expect(t, runLoop(t, lab, pagesOf(1), 0), "ok .p { color: red; }", "ok .l { width: 1px; }")
+}
+
+func TestOuterLayoutFirstWithTheSameImpact(t *testing.T) {
 	inner := finding("inner", 5, safe(".in", ".in { width: 1px; }"))
 	outer := finding("outer", 2, safe(".out", ".out { width: 2px; }"))
 	paint := finding("paint", 1, safe(".p", ".p { color: red; }"))
 	paint.Fix.Declarations = []model.Declaration{{Property: "color", Value: "red"}}
 	lab := &fakeLab{pages: []fakePage{{defects: []defect{
-		{rows: [2]int{50, 90}, by: ".out", find: inner}, // a consequence of the outer one
+		{rows: [2]int{50, 60}, by: ".out", find: inner}, // a consequence of the outer one
 		{rows: [2]int{0, 10}, by: ".out", find: outer},
-		{rows: [2]int{20, 40}, by: ".p", find: paint},
+		{rows: [2]int{20, 30}, by: ".p", find: paint},
 	}}}}
 	log := runLoop(t, lab, pagesOf(1), 0)
 	expect(t, log, "ok .out { width: 2px; }", "ok .p { color: red; }")
@@ -258,10 +271,10 @@ func TestRejectedFixGetsAnotherChance(t *testing.T) {
 }
 
 func TestPrune(t *testing.T) {
-	small, large := safe(".s", ".s { width: 1px; }"), safe(".l", ".l { width: 1px; }")
-	lab := &fakeLab{pages: []fakePage{{defects: []defect{{rows: [2]int{0, 10}, by: "width: 1px", find: finding("s", 1, small)}, {rows: [2]int{20, 60}, by: ".l", find: finding("l", 2, large)}}}}}
+	first, both := safe(".s", ".s { width: 1px; }"), safe(".l", ".l { width: 1px; }")
+	lab := &fakeLab{pages: []fakePage{{defects: []defect{{rows: [2]int{0, 30}, by: "width: 1px", find: finding("s", 1, first)}, {rows: [2]int{40, 60}, by: ".l", find: finding("l", 2, both)}}}}}
 	log := runLoop(t, lab, pagesOf(1), 0)
-	expect(t, log, "pruned "+small.CSS, "ok "+large.CSS)
+	expect(t, log, "pruned "+first.CSS, "ok "+both.CSS)
 	if strings.Contains(log.CSS, ".s ") || !log.Improved || log.Accepted() != 1 {
 		t.Error(log.CSS)
 	}

@@ -79,6 +79,9 @@ func TestSite(t *testing.T) {
 			t.Errorf("tried twice, with the same patches: %s", it.CSS)
 		}
 		seen[it.CSS] = true
+		if it.Accepted {
+			clear(seen) // what was refused gets another chance
+		}
 	}
 	if resolved < 2 {
 		t.Error("the outer cause did not resolve the inner differences")

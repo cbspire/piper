@@ -162,8 +162,8 @@ func (l *loop) run(ctx context.Context) error {
 var errLimit = errors.New("limit")
 
 // next merges the root causes of all the pages and returns the first one that
-// has a fix to try: outer layout before inner, layout before paint, and then
-// what changes most.
+// has a fix to try: what changes most, so that the limit cuts the small ones.
+// With the same impact layout comes before paint, and the outermost first.
 func (l *loop) next(tried map[string]int) *candidate {
 	unsafe := map[string]string{} // selectors that reach too much somewhere
 	for i, s := range l.now {
@@ -226,16 +226,16 @@ func (l *loop) next(tried map[string]int) *candidate {
 		return !slices.ContainsFunc(c.fixes, func(f model.Fix) bool { _, done := tried[f.CSS]; return !done })
 	})
 	slices.SortStableFunc(all, func(a, b *candidate) int {
+		if c := cmp.Compare(b.impact, a.impact); c != 0 {
+			return c
+		}
 		if a.paint != b.paint {
 			if b.paint {
 				return -1
 			}
 			return 1
 		}
-		if !a.paint && a.depth != b.depth {
-			return a.depth - b.depth
-		}
-		return cmp.Or(cmp.Compare(b.impact, a.impact), strings.Compare(a.fixes[0].CSS, b.fixes[0].CSS))
+		return cmp.Or(a.depth-b.depth, strings.Compare(a.fixes[0].CSS, b.fixes[0].CSS))
 	})
 	if len(all) == 0 {
 		return nil

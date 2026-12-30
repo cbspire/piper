@@ -29,8 +29,9 @@ State on 30 December 2026. Work was stopped on request, not because it was finis
 6. **Fix values.** `align-items: flow-start` appeared in a proposed fix. Check that it is a real computed value, and write `flex-start` or `start` in patches.
 7. **Map tiles.** `mix-blend-mode` on the tiles of a map was ranked high. It is the state of the map, not a style to correct.
 8. **Selector safety is per page.** `compare` calls a selector safe after looking at the captured page only. Generic utility classes may be used differently elsewhere; `remediate` with several pages is the check for that.
-9. **Possibly unstable tests.** `TestContentThatChangesBetweenVisits` failed now and then, and the cause was not found. `TestNavigationProblems` fails on a busy machine because of its 1.5 second limit, and passes alone.
+9. **Possibly unstable tests.** `TestContentThatChangesBetweenVisits` failed now and then, and the cause was not found.
 10. **Windows.** Because of a bug in Go 1.27 ([golang/go#81238](https://github.com/golang/go/issues/81238)), a nil dereference inside Piper can end the whole process on Windows instead of becoming an error of one comparison. Update Go when it is fixed.
+11. **Chrome contacts Google by itself.** In a test run on local pages, connections to `www.google.com`, `accounts.google.com`, `www.gstatic.com` and `clients2.google.com` went through the proxy, although no page asked for them. What they carry was not examined. The README says that Piper sends nothing to third parties: turn these requests off, or correct the README. They cannot simply be blocked by host, because compared pages may use the same hosts.
 
 Points 1 to 7 are in `internal/analyze`. None of them was started.
 

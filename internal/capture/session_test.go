@@ -180,7 +180,10 @@ func TestNavigationProblems(t *testing.T) {
 	fail(s.URL+"/hang", short, "did not answer")
 	fail(s.URL+"/file", quick(), "download")
 	fail(s.URL+"/loop", short, "/loop")
-	missing := short
+	// The page has to arrive first, also on a busy machine.
+	patient := quick()
+	patient.NavTimeout = 8 * time.Second
+	missing := patient
 	missing.WaitSelector = "#never"
 	fail(s.URL+"/404", missing, "did not appear")
 	missing.WaitSelector = "a["
@@ -190,7 +193,7 @@ func TestNavigationProblems(t *testing.T) {
 	if !hasWarning(p, "status 404") {
 		t.Errorf("404: warnings %v", p.Warnings)
 	}
-	p, _ = capturePage(t, open(t, b, s.URL+"/slow", short, model.Credentials{}))
+	p, _ = capturePage(t, open(t, b, s.URL+"/slow", patient, model.Credentials{}))
 	if !hasWarning(p, "still loading") {
 		t.Errorf("slow: warnings %v", p.Warnings)
 	}
@@ -456,9 +459,10 @@ func profileOf(t *testing.T, b *Browser) string {
 }
 
 // Neither Close nor a cancelled context leaves processes, files or goroutines.
+// It runs before the parallel tests start the shared browser, whose own
+// connections come and go.
 func TestNoLeftovers(t *testing.T) {
 	needChromium(t)
-	testBrowser(t)
 	base := site(t, map[string]string{"/": `<p>x</p><iframe src="/f"></iframe>`, "/f": "y"})
 	for name, stop := range map[string]func(*Browser, context.CancelFunc){
 		"close":  func(b *Browser, _ context.CancelFunc) { b.Close(); b.Close() },

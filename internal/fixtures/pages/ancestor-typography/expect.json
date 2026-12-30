@@ -1,0 +1,4 @@
+{
+  "description": "An ancestor has another font, but every text sets its own and renders the same.",
+  "same": true
+}

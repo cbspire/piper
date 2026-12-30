@@ -1,0 +1,9 @@
+{
+  "description": "The hero is 36 pixels taller and pushes the rest of the page down.",
+  "selector": ".hero",
+  "property": "padding-bottom",
+  "reference": "64px",
+  "target": "100px",
+  "category": "spacing",
+  "fix": ".hero { padding-bottom: 64px; }"
+}

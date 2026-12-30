@@ -1,0 +1,205 @@
+@import 'tailwindcss';
+
+@theme {
+  --color-*: initial;
+  --color-transparent: transparent;
+  --color-current: currentColor;
+  --color-white: #fff;
+  --color-bg: light-dark(#faf9f7, #0d0d0d);
+  --color-surface: light-dark(#f0ede8, #121212);
+  --color-hover: light-dark(#e8e4dd, #1c1c1c);
+  --color-line: light-dark(#cbc5be, #282828);
+  /* Borders of controls need 3:1 against the background. */
+  --color-control: light-dark(#8b847c, #6b6b6b);
+  --color-text: light-dark(#1b1917, #f2f2f2);
+  --color-muted: light-dark(#595550, #a6a6a6);
+  --color-accent: light-dark(#b90010, #ff6571);
+  --color-on-accent: light-dark(#fff, #0d0d0d);
+  --color-mark: #b90010;
+
+  --radius-*: initial;
+  --font-sans: system-ui, sans-serif;
+  --font-mono: ui-monospace, 'SF Mono', SFMono-Regular, Menlo, Consolas, monospace;
+
+  --text-xs: 0.6875rem;
+  --text-xs--line-height: 1rem;
+  --text-sm: 0.75rem;
+  --text-sm--line-height: 1.125rem;
+  --text-base: 0.8125rem;
+  --text-base--line-height: 1.25rem;
+  --text-lg: 0.9375rem;
+  --text-lg--line-height: 1.375rem;
+}
+
+@layer base {
+  :root {
+    color-scheme: light dark;
+
+    &:has(> head > meta[name='color-scheme'][content='dark']) {
+      color-scheme: dark;
+    }
+    &:has(> head > meta[name='color-scheme'][content='light']) {
+      color-scheme: light;
+    }
+  }
+
+  *,
+  ::before,
+  ::after {
+    border-color: var(--color-line);
+  }
+
+  body {
+    background: var(--color-bg);
+    color: var(--color-text);
+    font-size: var(--text-base);
+    line-height: var(--text-base--line-height);
+    accent-color: var(--color-accent);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 1px;
+  }
+
+  ::selection {
+    background: var(--color-accent);
+    color: var(--color-on-accent);
+  }
+
+  button,
+  select,
+  summary,
+  label:has(input[type='checkbox']) {
+    cursor: pointer;
+  }
+  button:disabled {
+    cursor: default;
+  }
+
+  ::placeholder {
+    color: var(--color-muted);
+    opacity: 1;
+  }
+
+  /* Smaller text makes iOS zoom the page when a field gets the focus. */
+  @media (pointer: coarse) {
+    input,
+    select,
+    textarea {
+      font-size: 16px !important;
+    }
+  }
+}
+
+@layer components {
+  /* Everything on the stage is placed in page px multiplied by --z, so zooming
+     changes one custom property and renders nothing. */
+  .stage {
+    position: relative;
+    margin-inline: auto;
+    width: calc(var(--w) * var(--z) * 1px);
+    height: calc(var(--h) * var(--z) * 1px);
+  }
+  .placed {
+    position: absolute;
+    left: calc(var(--x) * var(--z) * 1px);
+    top: calc(var(--y) * var(--z) * 1px);
+    width: calc(var(--w) * var(--z) * 1px);
+    height: calc(var(--h) * var(--z) * 1px);
+  }
+  .slice {
+    overflow: hidden;
+  }
+  .slice > img {
+    position: absolute;
+    left: 0;
+    top: calc(var(--sy) * var(--z) * -1px);
+    width: calc(var(--iw) * var(--z) * 1px);
+    height: calc(var(--ih) * var(--z) * 1px);
+    max-width: none;
+  }
+  [data-pixelated='true'] .slice > img {
+    image-rendering: pixelated;
+  }
+
+  .box {
+    min-width: 6px;
+    min-height: 6px;
+    border: 1px solid var(--color-mark);
+    box-shadow: 0 0 0 1px rgb(255 255 255 / 0.75);
+  }
+  .box:hover {
+    background: rgb(185 0 16 / 0.08);
+  }
+  .box[aria-pressed='true'] {
+    outline: 2px solid var(--color-mark);
+    outline-offset: 1px;
+    box-shadow: 0 0 0 5px rgb(255 255 255 / 0.85);
+  }
+  .box:focus-visible {
+    outline: 3px solid var(--color-mark);
+    outline-offset: 1px;
+    box-shadow: 0 0 0 6px #fff;
+  }
+  .box-label {
+    position: absolute;
+    left: -1px;
+    bottom: 100%;
+    min-width: 16px;
+    padding-inline: 4px;
+    background: #fff;
+    border: 1px solid var(--color-mark);
+    color: var(--color-mark);
+    font: 600 10px/14px var(--font-mono);
+    text-align: center;
+  }
+  /* At the very top of the page there is no room above the box. */
+  .box[data-top='true'] > .box-label {
+    bottom: auto;
+    top: -1px;
+  }
+  .box[aria-pressed='true'] > .box-label {
+    background: var(--color-mark);
+    color: #fff;
+  }
+
+  .dialog {
+    margin: auto;
+    max-width: min(30rem, calc(100vw - 2rem));
+    width: 100%;
+    border: 1px solid var(--color-control);
+    background: var(--color-bg);
+    color: var(--color-text);
+    overscroll-behavior: contain;
+  }
+  .dialog::backdrop {
+    background: rgb(0 0 0 / 0.5);
+  }
+
+  .menu {
+    position: absolute;
+    inset: auto;
+    margin: 4px 0;
+    border: 1px solid var(--color-control);
+    background: var(--color-bg);
+    color: var(--color-text);
+  }
+  @supports (position-area: block-end) {
+    .menu {
+      position-area: block-end span-inline-start;
+      position-try-fallbacks: flip-inline, flip-block;
+    }
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .running {
+      animation: running 1.2s steps(2, jump-none) infinite;
+    }
+  }
+  @keyframes running {
+    50% {
+      opacity: 0.35;
+    }
+  }
+}

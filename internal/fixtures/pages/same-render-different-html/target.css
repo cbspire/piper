@@ -1,0 +1,63 @@
+/* The same pixels, from a builder that nests wrappers and uses flexbox. */
+html {
+  font-family: sans-serif;
+}
+
+body {
+  margin: 0;
+}
+
+.e-page {
+  color: rgb(31, 41, 51);
+  line-height: 1.5;
+}
+
+.e-bar {
+  display: flex;
+  align-items: center;
+  height: 4rem;
+  background-color: rgb(16, 42, 67);
+}
+
+.e-bar__text {
+  margin-left: 2.5rem;
+  color: white;
+  font-weight: bold;
+}
+
+.e-row {
+  display: flex;
+  margin: 40px;
+}
+
+.e-col + .e-col {
+  margin-left: 20px;
+}
+
+.e-col__inner {
+  width: 252px;
+  padding: 1.5rem;
+  background-color: rgb(240, 244, 248);
+}
+
+.e-title {
+  margin-bottom: 12px;
+  font-size: 1.5rem;
+  font-weight: bold;
+  line-height: 2rem;
+}
+
+.e-text {
+  margin-bottom: 20px;
+}
+
+.e-btn {
+  display: inline-block;
+  margin: 0;
+  padding: 0.75rem 1.5rem;
+  border: 0;
+  border-radius: 0.375rem;
+  color: white;
+  background-color: rgb(11, 105, 163);
+  font: inherit;
+}

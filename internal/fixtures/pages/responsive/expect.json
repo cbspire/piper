@@ -1,0 +1,10 @@
+{
+  "description": "A media query gives the heading another size, on mobile only.",
+  "mobileOnly": true,
+  "selector": ".hero h1",
+  "property": "font-size",
+  "reference": "28px",
+  "target": "24px",
+  "category": "typography",
+  "fix": ".hero h1 { font-size: 28px; }"
+}

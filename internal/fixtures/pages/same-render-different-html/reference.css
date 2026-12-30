@@ -1,0 +1,47 @@
+/* The reference, written with semantic elements and grid. */
+body {
+  margin: 0;
+  color: #1f2933;
+  background: #ffffff;
+  font: 16px/24px sans-serif;
+}
+
+.top {
+  height: 64px;
+  padding: 20px 40px;
+  box-sizing: border-box;
+  background: #102a43;
+  color: #ffffff;
+  font-weight: 700;
+}
+
+.plans {
+  display: grid;
+  grid-template-columns: 300px 300px;
+  gap: 20px;
+  padding: 40px;
+}
+
+.plan {
+  padding: 24px;
+  background: #f0f4f8;
+}
+
+.plan h2 {
+  margin: 0 0 12px;
+  font-size: 24px;
+  line-height: 32px;
+}
+
+.plan p {
+  margin: 0 0 20px;
+}
+
+.plan .choose {
+  display: inline-block;
+  padding: 12px 24px;
+  border-radius: 6px;
+  color: #ffffff;
+  background: #0b69a3;
+  text-decoration: none;
+}

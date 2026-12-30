@@ -1,0 +1,5 @@
+{
+  "description": "A clock, a random number, two carousels and an endless animation; the pages are the same.",
+  "same": true,
+  "unstable": ".clock"
+}

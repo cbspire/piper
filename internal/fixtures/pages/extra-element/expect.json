@@ -1,0 +1,5 @@
+{
+  "description": "The target shows a delivery notice the reference does not have.",
+  "selector": ".notice",
+  "category": "extra"
+}
